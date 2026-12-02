@@ -8,11 +8,12 @@ import {
   Star,
   Send,
   XCircle,
-  TrendingUp,
   Ghost,
 } from "lucide-react";
 import { Suspense } from "react";
 import AnalyticsPieChart from "@/components/analytics-pie-chart";
+import AnalyticsSankeyChart from "@/components/analytics-sankey-chart";
+import { buildPipelineSankeyData } from "@/lib/analytics/sankey";
 import {
   JOB_SOURCES,
   JOB_SOURCE_COLORS,
@@ -21,16 +22,6 @@ import {
   isJobSource,
   type JobSource,
 } from "@/lib/job-source";
-
-
-const STATUS_COLORS = {
-  wishlist: "#6366f1",
-  applied: "#3b82f6",
-  interviewing: "#f59e0b",
-  offered: "#10b981",
-  rejected: "#ef4444",
-  ghosted: "#6B7280"
-};
 
 function getStatistics(board: BoardType | null) {
   const jobCount = {
@@ -94,25 +85,13 @@ async function AnalyticsPage() {
     (sum, value) => sum + value,
     0,
   );
-
-  const chartData = [
-    { name: "Wish List", value: jobData.wishlist, color: STATUS_COLORS.wishlist },
-    { name: "Applied", value: jobData.applied, color: STATUS_COLORS.applied },
-    { name: "Interviewing", value: jobData.interviewing, color: STATUS_COLORS.interviewing },
-    { name: "Offered", value: jobData.offered, color: STATUS_COLORS.offered },
-    { name: "Rejected", value: jobData.rejected, color: STATUS_COLORS.rejected },
-    { name: "Ghosted", value: jobData.ghosted, color: STATUS_COLORS.ghosted },
-  ];
+  const sankeyData = buildPipelineSankeyData(board);
 
   const sourceChartData = JOB_SOURCES.map((source) => ({
     name: JOB_SOURCE_LABELS[source],
     value: sourceData[source],
     color: JOB_SOURCE_COLORS[source],
-  }));
-
-  const interviewRate = totalApplied > 0 
-    ? ((jobData.interviewing / totalApplied) * 100).toFixed(1) 
-    : "0";
+  })).filter((entry) => entry.value > 0);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8 p-4 sm:p-6">
@@ -234,7 +213,7 @@ async function AnalyticsPage() {
 
       {/* Main Grid Section */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
-        {/* Left Column: Overview */}
+        {/* Left Column: Pipeline Overview */}
         <div className="lg:col-span-2 bg-white rounded-xl border border-gray-200/80 p-4 sm:p-6 shadow-xs flex flex-col justify-between h-full">
           <div>
             <h2 className="text-base font-semibold text-gray-900 mb-1">
@@ -245,49 +224,25 @@ async function AnalyticsPage() {
             </p>
           </div>
 
-          <div className="my-6 grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-            <div className="p-3.5 sm:p-4 rounded-lg bg-gray-50 border border-gray-100 flex items-center gap-3.5">
-              <div className="p-2.5 bg-amber-500/10 text-amber-600 rounded-lg shrink-0">
-                <TrendingUp className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground font-medium">Interview Rate</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900">{interviewRate}%</p>
-              </div>
-            </div>
-            
-            <div className="p-3.5 sm:p-4 rounded-lg bg-gray-50 border border-gray-100 flex items-center gap-3.5">
-              <div className="p-2.5 bg-emerald-500/10 text-emerald-600 rounded-lg shrink-0">
-                <Trophy className="h-5 w-5 sm:h-6 sm:w-6" />
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground font-medium">Offer Conversion</p>
-                <p className="text-xl sm:text-2xl font-bold text-gray-900">
-                  {jobData.interviewing > 0 
-                    ? ((jobData.offered / (jobData.interviewing + jobData.offered)) * 100).toFixed(0) 
-                    : 0}%
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="p-3.5 sm:p-4 rounded-lg bg-blue-50/50 border border-blue-100 text-xs text-blue-800 space-y-1">
-            <p><strong>Interview Rate:</strong> % of all applications that advanced to interview stage.</p>
-            <p><strong>Offer Conversion:</strong> % of interviews that resulted in an offer.</p>
+          <div className="mt-4 flex-1 flex items-center">
+            <AnalyticsSankeyChart data={sankeyData} />
           </div>
         </div>
 
-        {/* Right Column: Distribution Card */}
+        {/* Right Column: Source Distribution Card */}
         <div className="bg-white rounded-xl border border-gray-200/80 p-4 sm:p-6 shadow-xs flex flex-col justify-between h-full">
-          <h2 className="text-base font-semibold text-gray-900 mb-2">
-            Distribution
-          </h2>
+          <div>
+            <h2 className="text-base font-semibold text-gray-900 mb-1">
+              Source Distribution
+            </h2>
+            <p className="text-xs text-muted-foreground mb-4">
+              Breakdown of job boards and channels.
+            </p>
+          </div>
           <div className="flex-1 flex flex-col justify-between">
             <AnalyticsPieChart
-              statusData={chartData}
-              sourceData={sourceChartData}
-              statusTotal={totalApplied}
-              sourceTotal={totalJobs}
+              data={sourceChartData}
+              total={totalJobs}
             />
           </div>
         </div>

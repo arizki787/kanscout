@@ -2,6 +2,11 @@ import mongoose, { Schema, Document } from "mongoose";
 import { JOB_SOURCES, type JobSource } from "../job-source";
 import { JOB_STATUSES, type JobStatus } from "./models.types";
 
+export interface IStatusHistoryEntry {
+    status: JobStatus;
+    enteredAt: Date;
+}
+
 export interface IJobApplication extends Document {
     company: string;
     position: string;
@@ -17,6 +22,7 @@ export interface IJobApplication extends Document {
     tags?: string[];
     description?: string;
     columnEnteredAt: Date;
+    statusHistory?: IStatusHistoryEntry[];
     createdAt: Date;
     updatedAt: Date;
 }
@@ -79,6 +85,21 @@ const JobApplicationSchema = new Schema<IJobApplication>(
             type: Date,
             default: Date.now,
         },
+        statusHistory: [
+            {
+                _id: false,
+                status: {
+                    type: String,
+                    enum: JOB_STATUSES,
+                    required: true,
+                },
+                enteredAt: {
+                    type: Date,
+                    required: true,
+                    default: Date.now,
+                },
+            },
+        ],
     },
     {
         timestamps: true,
