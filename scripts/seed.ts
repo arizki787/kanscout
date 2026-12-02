@@ -178,6 +178,32 @@ async function seed() {
 
     let totalCreated = 0;
 
+    const buildSeedHistory = (status: JobStatus, index: number) => {
+      const now = Date.now();
+      const day = 86_400_000;
+      const stages: JobStatus[] =
+        status === "wishlist"
+          ? ["wishlist"]
+          : status === "applied"
+            ? index === 0
+              ? ["wishlist", "applied"]
+              : ["applied"]
+            : status === "interviewing"
+              ? ["applied", "interviewing"]
+              : status === "offer"
+                ? ["wishlist", "applied", "interviewing", "offer"]
+                : status === "rejected"
+                  ? index === 0
+                    ? ["applied", "interviewing", "rejected"]
+                    : ["applied", "rejected"]
+                  : ["applied", "ghosted"];
+
+      return stages.map((stage, stageIdx) => ({
+        status: stage,
+        enteredAt: new Date(now - (stages.length - 1 - stageIdx) * day),
+      }));
+    };
+
     for (const [status, jobs] of Object.entries(jobsByStatus) as [JobStatus, typeof SAMPLE_JOBS][]) {
       for (let i = 0; i < jobs.length; i++) {
         const jobData = jobs[i];
@@ -194,6 +220,7 @@ async function seed() {
           order: i,
           columnEnteredAt: new Date(),
           appliedDate: status === "applied" ? new Date() : undefined,
+          statusHistory: buildSeedHistory(status, i),
         });
         totalCreated++;
       }

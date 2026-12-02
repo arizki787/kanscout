@@ -4,7 +4,7 @@ import { JobApplication } from "@/lib/models";
 import { PIPELINE_COLUMNS, type Board, type JobApplication as JobApplicationType } from "../models/models.types";
 import { escapeRegex } from "../escape-regex";
 
-function normalizeJobStatus(raw?: string): JobApplicationType["status"] {
+export function normalizeJobStatus(raw?: string): JobApplicationType["status"] {
   if (!raw) return "wishlist";
   const s = raw.toLowerCase().replace(/[-_\s]/g, "");
   if (s.includes("wish")) return "wishlist";
@@ -48,6 +48,19 @@ export default async function getBoard(userId: string, query: string): Promise<B
     (job: Record<string, unknown>) => ({
       ...job,
       status: normalizeJobStatus(typeof job.status === "string" ? job.status : undefined),
+      statusHistory: Array.isArray(job.statusHistory)
+        ? job.statusHistory
+            .filter(
+              (entry): entry is { status?: string; enteredAt?: string } =>
+                typeof entry === "object" && entry !== null
+            )
+            .map((entry) => ({
+              status: normalizeJobStatus(
+                typeof entry.status === "string" ? entry.status : undefined
+              ),
+              enteredAt: entry.enteredAt ?? new Date(0).toISOString(),
+            }))
+        : undefined,
     })
   ) as JobApplicationType[];
 
