@@ -55,6 +55,7 @@ export async function createJobApplication(data: CreateJobApplicationData) {
   }
 
   const isApplied = status === "applied";
+  const now = new Date();
 
   const jobApplication = await JobApplication.create({
     company,
@@ -68,13 +69,15 @@ export async function createJobApplication(data: CreateJobApplicationData) {
     tags: tags || [],
     description,
     status,
-    appliedDate: isApplied ? new Date() : undefined,
-    columnEnteredAt: new Date(),
+    appliedDate: isApplied ? now : undefined,
+    columnEnteredAt: now,
+    statusHistory: [{ status, enteredAt: now }],
     order: 0,
   });
 
   updateTag(`board-${session.user.id}`);
   revalidatePath("/dashboard");
+  revalidatePath("/analytics");
 
   return { data: JSON.parse(JSON.stringify(jobApplication)) };
 }
@@ -134,6 +137,7 @@ export async function updateJobApplication(
   }
 
   const updatesToApply: Record<string, unknown> = { ...updates };
+  delete updatesToApply.statusHistory;
 
   if ("source" in updates) {
     updatesToApply.source = isJobSource(updates.source)
@@ -145,8 +149,34 @@ export async function updateJobApplication(
 
   // Handle status transitions
   if (updates.status && updates.status !== jobApplication.status) {
+    const now = new Date();
     updatesToApply.status = updates.status;
-    updatesToApply.columnEnteredAt = new Date();
+    updatesToApply.columnEnteredAt = now;
+
+    const existingHistory = Array.isArray(jobApplication.statusHistory)
+      ? jobApplication.statusHistory.map((entry: { status: JobStatus; enteredAt: Date }) => ({
+          status: entry.status,
+          enteredAt: entry.enteredAt,
+        }))
+      : [];
+
+    const baseHistory =
+      existingHistory.length > 0
+        ? existingHistory
+        : [
+            {
+              status: jobApplication.status,
+              enteredAt:
+                jobApplication.columnEnteredAt ??
+                jobApplication.createdAt ??
+                now,
+            },
+          ];
+
+    updatesToApply.statusHistory = [
+      ...baseHistory,
+      { status: updates.status, enteredAt: now },
+    ];
 
     // Set appliedDate if moved into "applied" status and not yet set
     if (
@@ -154,7 +184,7 @@ export async function updateJobApplication(
       !jobApplication.appliedDate &&
       !updates.appliedDate
     ) {
-      updatesToApply.appliedDate = new Date();
+      updatesToApply.appliedDate = now;
     }
   }
 
@@ -164,6 +194,7 @@ export async function updateJobApplication(
 
   updateTag(`board-${session.user.id}`);
   revalidatePath("/dashboard");
+  revalidatePath("/analytics");
   return { data: JSON.parse(JSON.stringify(updated)) };
 }
 
@@ -190,5 +221,6 @@ export async function deleteJobApplication(id: string) {
 
   updateTag(`board-${session.user.id}`);
   revalidatePath("/dashboard");
+  revalidatePath("/analytics");
   return { success: true };
 }

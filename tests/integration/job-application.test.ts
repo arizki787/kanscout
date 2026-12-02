@@ -123,10 +123,13 @@ describe("Job Application Server Actions (Single Collection)", () => {
       expect(firstJob.data.source).toBe("linkedin");
       expect(firstJob.data.appliedDate).toBeUndefined();
       expect(firstJob.data.columnEnteredAt).toBeDefined();
+      expect(firstJob.data.statusHistory).toHaveLength(1);
+      expect(firstJob.data.statusHistory[0].status).toBe("wishlist");
 
       // Check cache invalidation
       expect(updateTag).toHaveBeenCalledWith(`board-${userIdA}`);
       expect(revalidatePath).toHaveBeenCalledWith("/dashboard");
+      expect(revalidatePath).toHaveBeenCalledWith("/analytics");
     });
 
     it("automatically sets appliedDate when created directly with 'applied' status", async () => {
@@ -179,6 +182,35 @@ describe("Job Application Server Actions (Single Collection)", () => {
       expect(moved.data.status).toBe("applied");
       expect(moved.data.appliedDate).toBeDefined();
       expect(moved.data.columnEnteredAt).toBeDefined();
+      expect(
+        moved.data.statusHistory.map((e: { status: string }) => e.status)
+      ).toEqual(["wishlist", "applied"]);
+    });
+
+    it("backfills prior status into statusHistory when transitioning a legacy document", async () => {
+      const legacy = await JobApplication.create({
+        company: "Legacy Corp",
+        position: "Staff Engineer",
+        userId: userIdA,
+        status: "interviewing",
+        order: 0,
+        columnEnteredAt: new Date("2026-01-01T00:00:00.000Z"),
+      });
+
+      // Clear statusHistory to simulate a pre-migration document
+      await JobApplication.updateOne(
+        { _id: legacy._id },
+        { $unset: { statusHistory: "" } }
+      );
+
+      const rejected = await updateJobApplication(legacy._id.toString(), {
+        status: "rejected",
+      });
+
+      expect(rejected.data.status).toBe("rejected");
+      expect(
+        rejected.data.statusHistory.map((e: { status: string }) => e.status)
+      ).toEqual(["interviewing", "rejected"]);
     });
   });
 

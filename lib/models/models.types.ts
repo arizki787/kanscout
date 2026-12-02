@@ -33,6 +33,11 @@ export function isJobStatus(value: unknown): value is JobStatus {
     return typeof value === "string" && JOB_STATUSES.includes(value as JobStatus);
 }
 
+export interface StatusHistoryEntry {
+    status: JobStatus;
+    enteredAt: string | Date;
+}
+
 export interface JobApplication {
     _id: string;
     userId: string;
@@ -51,6 +56,7 @@ export interface JobApplication {
     createdAt?: string | Date;
     updatedAt?: string | Date;
     columnEnteredAt: Date;
+    statusHistory?: StatusHistoryEntry[];
 }
 
 export interface Column {
