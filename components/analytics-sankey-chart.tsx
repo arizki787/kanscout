@@ -225,38 +225,45 @@ export default function AnalyticsSankeyChart({
   }
 
   return (
-    <div className="w-full h-[200px] sm:h-[225px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <Sankey
-          data={{ nodes: data.nodes, links: data.links }}
-          nodeWidth={8}
-          nodePadding={18}
-          linkCurvature={0.45}
-          sort={false}
-          verticalAlign="top"
-          align="justify"
-          margin={{ top: 10, right: 98, bottom: 10, left: 82 }}
-          node={renderNode}
-          link={renderLink}
-        >
-          <defs>
-            {data.links.map((link, index) => (
-              <linearGradient
-                key={`grad-${index}`}
-                id={`${gradientPrefix}-link-${index}`}
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="0%"
-              >
-                <stop offset="0%" stopColor={link.sourceColor} />
-                <stop offset="100%" stopColor={link.targetColor} />
-              </linearGradient>
-            ))}
-          </defs>
-          <Tooltip content={<SankeyTooltip totalJobs={data.totalJobs} />} />
-        </Sankey>
-      </ResponsiveContainer>
+    <div className="w-full min-w-0">
+      <div className="w-full overflow-x-auto pb-1">
+        <div className="min-w-[480px] sm:min-w-0 w-full h-[220px] sm:h-[240px]">
+          <ResponsiveContainer width="100%" height="100%">
+            <Sankey
+              data={{ nodes: data.nodes, links: data.links }}
+              nodeWidth={8}
+              nodePadding={22}
+              linkCurvature={0.45}
+              sort={false}
+              verticalAlign="top"
+              align="justify"
+              margin={{ top: 14, right: 108, bottom: 14, left: 92 }}
+              node={renderNode}
+              link={renderLink}
+            >
+              <defs>
+                {data.links.map((link, index) => (
+                  <linearGradient
+                    key={`grad-${index}`}
+                    id={`${gradientPrefix}-link-${index}`}
+                    x1="0%"
+                    y1="0%"
+                    x2="100%"
+                    y2="0%"
+                  >
+                    <stop offset="0%" stopColor={link.sourceColor} />
+                    <stop offset="100%" stopColor={link.targetColor} />
+                  </linearGradient>
+                ))}
+              </defs>
+              <Tooltip content={<SankeyTooltip totalJobs={data.totalJobs} />} />
+            </Sankey>
+          </ResponsiveContainer>
+        </div>
+      </div>
+      <p className="sm:hidden text-[11px] text-muted-foreground text-right mt-1">
+        Swipe horizontally to view full flow
+      </p>
     </div>
   );
 }
