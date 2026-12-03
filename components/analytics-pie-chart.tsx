@@ -76,14 +76,14 @@ export default function AnalyticsPieChart({
               return (
                 <div
                   key={entry.name}
-                  className="flex items-center justify-between text-xs sm:text-sm"
+                  className="flex items-center justify-between gap-2 text-xs sm:text-sm"
                 >
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
                     <span
                       className="inline-block w-2.5 h-2.5 rounded-full shrink-0"
                       style={{ backgroundColor: entry.color }}
                     />
-                    <span className="text-gray-600 truncate max-w-[120px] sm:max-w-none">
+                    <span className="text-gray-600 truncate">
                       {entry.name}
                     </span>
                   </div>
