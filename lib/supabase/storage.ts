@@ -79,6 +79,27 @@ export async function getSignedResumeUrl(
 }
 
 /**
+ * Downloads a private resume PDF buffer from Supabase Storage for server-side
+ * ATS form submission. Never expose raw storage buffers to untrusted endpoints.
+ */
+export async function downloadResumeFromStorage(
+  storagePath: string
+): Promise<Buffer> {
+  const supabase = getSupabaseClient();
+  const { data, error } = await supabase.storage
+    .from(BUCKET)
+    .download(storagePath);
+
+  if (error || !data) {
+    throw new Error(
+      `Failed to download resume from storage: ${error?.message ?? "Unknown error"}`
+    );
+  }
+
+  return Buffer.from(await data.arrayBuffer());
+}
+
+/**
  * Deletes a resume file from Supabase Storage by its storage path.
  */
 export async function deleteResumeFromStorage(storagePath: string): Promise<void> {

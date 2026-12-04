@@ -1,6 +1,11 @@
 import mongoose, { Schema, Document } from "mongoose";
 import { JOB_SOURCES, type JobSource } from "../job-source";
-import { JOB_STATUSES, type JobStatus } from "./models.types";
+import {
+    AGENT_RUN_STATUSES,
+    JOB_STATUSES,
+    type AgentApplicationRun,
+    type JobStatus,
+} from "./models.types";
 
 export interface IStatusHistoryEntry {
     status: JobStatus;
@@ -23,9 +28,79 @@ export interface IJobApplication extends Document {
     description?: string;
     columnEnteredAt: Date;
     statusHistory?: IStatusHistoryEntry[];
+    agent?: AgentApplicationRun;
     createdAt: Date;
     updatedAt: Date;
 }
+
+const AgentFieldOptionSchema = new Schema(
+    {
+        label: { type: String, required: true },
+        value: { type: String, required: true },
+    },
+    { _id: false }
+);
+
+const AgentFormFieldSchema = new Schema(
+    {
+        id: { type: String, required: true },
+        name: { type: String, required: true },
+        label: { type: String, required: true },
+        type: {
+            type: String,
+            enum: ["text", "email", "tel", "url", "textarea", "select", "multiselect", "boolean"],
+            required: true,
+        },
+        required: { type: Boolean, required: true, default: false },
+        options: { type: [AgentFieldOptionSchema], default: undefined },
+        answer: { type: Schema.Types.Mixed, default: null },
+        source: {
+            type: String,
+            enum: ["profile", "inferred", "missing", "user"],
+            required: true,
+            default: "missing",
+        },
+        rationale: { type: String },
+    },
+    { _id: false }
+);
+
+const AgentStepLogSchema = new Schema(
+    {
+        key: { type: String, required: true },
+        label: { type: String, required: true },
+        detail: { type: String },
+        status: {
+            type: String,
+            enum: ["running", "done", "warning", "error"],
+            required: true,
+        },
+        timestamp: { type: Date, required: true, default: Date.now },
+    },
+    { _id: false }
+);
+
+const AgentRunSchema = new Schema(
+    {
+        runId: { type: String, required: true },
+        status: {
+            type: String,
+            enum: AGENT_RUN_STATUSES,
+            required: true,
+        },
+        canAutoSubmit: { type: Boolean, required: true, default: true },
+        providerUsed: { type: String, enum: ["gemini", "agnes"] },
+        fitSummary: { type: String },
+        blockReason: { type: String },
+        error: { type: String },
+        fields: { type: [AgentFormFieldSchema], default: [] },
+        steps: { type: [AgentStepLogSchema], default: [] },
+        startedAt: { type: Date, required: true, default: Date.now },
+        updatedAt: { type: Date, required: true, default: Date.now },
+        submittedAt: { type: Date },
+    },
+    { _id: false }
+);
 
 const JobApplicationSchema = new Schema<IJobApplication>(
     {
@@ -100,6 +175,10 @@ const JobApplicationSchema = new Schema<IJobApplication>(
                 },
             },
         ],
+        agent: {
+            type: AgentRunSchema,
+            default: undefined,
+        },
     },
     {
         timestamps: true,
@@ -108,6 +187,7 @@ const JobApplicationSchema = new Schema<IJobApplication>(
 
 JobApplicationSchema.index({ userId: 1, status: 1 });
 JobApplicationSchema.index({ userId: 1, createdAt: -1 });
+JobApplicationSchema.index({ userId: 1, "agent.updatedAt": -1 });
 
 export default mongoose.models.JobApplication ||
     mongoose.model<IJobApplication>("JobApplication", JobApplicationSchema);

@@ -5,6 +5,7 @@ process.env.MONGOMS_MD5_CHECK = "0";
 // Mock next/cache globally
 vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
+  revalidateTag: vi.fn(),
   updateTag: vi.fn(),
   cacheTag: vi.fn(),
   cacheLife: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock("@/lib/supabase/storage", () => ({
   getSignedResumeUrl: vi.fn().mockResolvedValue(
     "https://example.supabase.co/storage/v1/object/sign/kanscout-storage/resumes/test/123-test.pdf?token=abc"
   ),
+  downloadResumeFromStorage: vi.fn().mockResolvedValue(Buffer.from("%PDF-1.4 mock")),
   getSupabaseClient: vi.fn(),
 }));
 

@@ -12,6 +12,8 @@ import {
 import { JOB_SOURCE_LABELS } from "@/lib/job-source";
 import type { ScoutedJob, ScoutedJobsResult } from "@/lib/scout/jobs";
 import { formatJobPostedAt } from "@/lib/scout/pagination";
+import { useAgentStatus } from "@/components/scout/agent-status-context";
+import { getAgentStatusMeta } from "@/components/scout/ai-application-status";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -123,7 +125,12 @@ export default function JobListing({
   const [unavailableSources, setUnavailableSources] = useState<string[]>([]);
   const [saveErrors, setSaveErrors] = useState<Record<string, string>>({});
   const [selectedJob, setSelectedJob] = useState<ScoutedJob | null>(null);
-  const [aiNotice, setAiNotice] = useState(false);
+  const [agentStartError, setAgentStartError] = useState<{
+    message: string;
+    missing?: string[];
+  } | null>(null);
+  const { startAgentApply, startingUrl, getRunByJobUrl, openReview } =
+    useAgentStatus();
   const [loadMoreError, setLoadMoreError] = useState<string | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -384,8 +391,31 @@ export default function JobListing({
   }
 
   function showApplyOptions(job: ScoutedJob) {
-    setAiNotice(false);
+    setAgentStartError(null);
     setSelectedJob(job);
+  }
+
+  async function handleApplyWithAgent() {
+    if (!selectedJob) return;
+    const existingRun = getRunByJobUrl(selectedJob.url);
+    if (existingRun?.agent) {
+      setSelectedJob(null);
+      openReview(existingRun._id);
+      return;
+    }
+
+    setAgentStartError(null);
+    const result = await startAgentApply(selectedJob);
+    if (!result.ok) {
+      setAgentStartError({
+        message: result.error ?? "Unable to start AI application agent.",
+        missing: result.missing,
+      });
+      return;
+    }
+
+    setSavedUrls((current) => new Set(current).add(selectedJob.url));
+    setSelectedJob(null);
   }
 
   return (
@@ -580,6 +610,10 @@ export default function JobListing({
             {visibleJobs.map((job) => {
             const score = scores[job.url];
             const isSaved = savedUrls.has(job.url);
+            const agentRun = getRunByJobUrl(job.url);
+            const agentStatusMeta = agentRun?.agent
+              ? getAgentStatusMeta(agentRun.agent.status)
+              : null;
 
             return (
               <article
@@ -632,6 +666,18 @@ export default function JobListing({
                   </div>
 
                   <div className="ml-auto flex shrink-0 items-center gap-1">
+                    {agentRun?.agent && agentStatusMeta && (
+                      <button
+                        type="button"
+                        onClick={() => openReview(agentRun._id)}
+                        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold transition-opacity hover:opacity-85 ${agentStatusMeta.pillClass}`}
+                      >
+                        {agentStatusMeta.spinning && (
+                          <LoaderCircle className="size-3 animate-spin" />
+                        )}
+                        {agentStatusMeta.label}
+                      </button>
+                    )}
                     <span
                       className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold ${
                         score?.status === "scored"
@@ -735,7 +781,10 @@ export default function JobListing({
       <Dialog
         open={selectedJob !== null}
         onOpenChange={(open) => {
-          if (!open) setSelectedJob(null);
+          if (!open) {
+            setSelectedJob(null);
+            setAgentStartError(null);
+          }
         }}
       >
         <DialogContent>
@@ -755,16 +804,43 @@ export default function JobListing({
             <Button
               type="button"
               variant="outline"
-              onClick={() => setAiNotice(true)}
+              disabled={
+                selectedJob !== null && startingUrl === selectedJob.url
+              }
+              onClick={() => void handleApplyWithAgent()}
             >
-              Apply with AI agent
-              <Sparkles />
+              {selectedJob !== null && startingUrl === selectedJob.url ? (
+                <>
+                  <LoaderCircle className="animate-spin" />
+                  Starting AI agent…
+                </>
+              ) : selectedJob && getRunByJobUrl(selectedJob.url)?.agent ? (
+                <>
+                  View AI Agent Progress
+                  <Sparkles />
+                </>
+              ) : (
+                <>
+                  Apply with AI agent
+                  <Sparkles />
+                </>
+              )}
             </Button>
-            {aiNotice && (
-              <p role="status" className="text-xs text-muted-foreground">
-                AI-assisted applications are not available yet. No application
-                has been submitted.
-              </p>
+            {agentStartError && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-lg border border-destructive/30 bg-destructive/5 p-3 text-xs text-destructive"
+              >
+                <p>{agentStartError.message}</p>
+                {agentStartError.missing && agentStartError.missing.length > 0 && (
+                  <Link
+                    href="/profile"
+                    className="inline-flex font-semibold text-primary underline underline-offset-2"
+                  >
+                    Complete your profile
+                  </Link>
+                )}
+              </div>
             )}
           </div>
         </DialogContent>
