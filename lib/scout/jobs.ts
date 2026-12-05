@@ -1,4 +1,5 @@
 import { cacheLife } from "next/cache";
+import { htmlToPlainText } from "@/lib/html-to-text";
 import { inferJobSource, type JobSource } from "@/lib/job-source";
 import {
   SCOUT_MAX_SEARCH_PAGES,
@@ -55,29 +56,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function cleanText(value: string) {
-  const decodeCodePoint = (value: string, radix: number) => {
-    const codePoint = Number.parseInt(value, radix);
-    return codePoint >= 0 && codePoint <= 0x10ffff
-      ? String.fromCodePoint(codePoint)
-      : " ";
-  };
+  return htmlToPlainText(value);
+}
 
-  return value
-    .replace(/<\s*br\s*\/?>/gi, "\n")
-    .replace(/<\/(?:p|div|li|h[1-6]|section|article)>/gi, "\n")
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_, value: string) => decodeCodePoint(value, 10))
-    .replace(/&#x([a-f\d]+);/gi, (_, value: string) =>
-      decodeCodePoint(value, 16),
-    )
-    .replace(/\s+/g, " ")
-    .trim();
+function cleanDescription(value: string) {
+  return htmlToPlainText(value, { preserveNewlines: true });
 }
 
 function normalizeJobTitle(title: string, company: string) {
@@ -188,7 +171,7 @@ function extractJobPostingDescription(value: unknown): string | null {
     type === "JobPosting" ||
     (Array.isArray(type) && type.includes("JobPosting"));
   if (isJobPosting && typeof value.description === "string") {
-    return cleanText(value.description);
+    return cleanDescription(value.description);
   }
 
   if (Array.isArray(value["@graph"])) {
@@ -218,7 +201,7 @@ export function extractPostingDescription(html: string): string | null {
     /<(script|style|noscript|svg|nav|footer|header)\b[^>]*>[\s\S]*?<\/\1>/gi,
     " ",
   );
-  const text = cleanText(withoutNoise);
+  const text = cleanDescription(withoutNoise);
   return text.length >= 200
     ? text.slice(0, MAX_DESCRIPTION_LENGTH)
     : null;

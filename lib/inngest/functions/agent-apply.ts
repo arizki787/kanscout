@@ -5,10 +5,15 @@ import {
   markAgentRunFailed,
   updateAgentRunState,
 } from "@/lib/agent/run-helpers";
-import { submitJobFormWithKernel } from "@/lib/agent/submit-form";
+import {
+  deleteKernelBrowserSafe,
+  submitJobFormWithKernel,
+  verifyOrCompleteLiveSubmission,
+} from "@/lib/agent/submit-form";
 import { prepareAgentAnswers } from "@/lib/ai/agent-apply";
 import connectDB from "@/lib/db";
 import {
+  agentCaptchaResolvedEvent,
   agentPrepareEvent,
   agentSubmitEvent,
   inngest,
@@ -183,6 +188,16 @@ export const agentSubmitApplication = inngest.createFunction(
     retries: 1,
     onFailure: async ({ event, error }) => {
       const { applicationId, userId, runId } = event.data.event.data;
+      await connectDB();
+      const doc = await JobApplication.findOne({ _id: applicationId, userId })
+        .select("agent.kernelSessionId agent.runId")
+        .lean();
+      const sessionId = (
+        doc as { agent?: { kernelSessionId?: string; runId?: string } } | null
+      )?.agent?.kernelSessionId;
+      if (sessionId) {
+        await deleteKernelBrowserSafe(sessionId);
+      }
       await markAgentRunFailed({
         applicationId,
         userId,
@@ -257,6 +272,54 @@ export const agentSubmitApplication = inngest.createFunction(
         result: submissionResult,
       });
     });
+
+    if (submissionResult.status === "awaiting_captcha") {
+      await step.waitForEvent("wait-for-captcha-resolution", {
+        event: agentCaptchaResolvedEvent,
+        timeout: "5m",
+        if: "async.data.runId == event.data.runId",
+      });
+
+      await step.run("cleanup-captcha-session", async () => {
+        await connectDB();
+        const doc = await JobApplication.findOne({ _id: applicationId, userId });
+        if (!doc?.agent || doc.agent.runId !== runId) {
+          return;
+        }
+        if (doc.agent.status !== "awaiting_captcha") {
+          return;
+        }
+
+        const sessionId = doc.agent.kernelSessionId as string | undefined;
+        if (sessionId) {
+          const check = await verifyOrCompleteLiveSubmission(sessionId);
+          if (check.status === "submitted") {
+            await finalizeAgentSubmission({
+              applicationId,
+              userId,
+              runId,
+              result: {
+                status: "submitted",
+                confirmationText: check.confirmationText,
+              },
+            });
+            return;
+          }
+          await deleteKernelBrowserSafe(sessionId);
+        }
+
+        await finalizeAgentSubmission({
+          applicationId,
+          userId,
+          runId,
+          result: {
+            status: "failed",
+            reason:
+              "Live verification window expired after 5 minutes. Click Approve & Submit to try again.",
+          },
+        });
+      });
+    }
 
     return submissionResult;
   },

@@ -106,6 +106,16 @@ describe("job posting description extraction", () => {
     );
   });
 
+  it("strips HTML-entity-encoded markup in JobPosting schema descriptions", () => {
+    const html = `<html><script type="application/ld+json">
+      {"@type":"JobPosting","description":"&lt;div class=&quot;content-intro&quot;&gt;&lt;p&gt;&lt;strong&gt;&lt;span data-contrast=&quot;auto&quot;&gt;About Us&lt;/span&gt;&lt;/strong&gt;&lt;/p&gt;&lt;p&gt;Build reliable systems.&lt;/p&gt;&lt;/div&gt;"}
+    </script></html>`;
+
+    expect(extractPostingDescription(html)).toBe(
+      "About Us\n\nBuild reliable systems.",
+    );
+  });
+
   it("does not treat a short page summary as a full description", () => {
     expect(
       extractPostingDescription(

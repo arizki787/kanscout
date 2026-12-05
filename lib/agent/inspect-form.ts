@@ -3,8 +3,13 @@ import type {
   InspectedJobForm,
   SupportedAgentJobSource,
 } from "@/lib/agent/types";
+import { htmlToPlainText } from "@/lib/html-to-text";
 import { inferJobSource } from "@/lib/job-source";
-import type { AgentFieldOption, AgentFieldType } from "@/lib/models/models.types";
+import type {
+  AgentFieldOption,
+  AgentFieldSection,
+  AgentFieldType,
+} from "@/lib/models/models.types";
 import {
   extractPostingDescription,
   fetchPostingDescription,
@@ -25,16 +30,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function stripHtml(value: string): string {
-  return value
-    .replace(/<[^>]*>/g, " ")
-    .replace(/&nbsp;|&#160;/gi, " ")
-    .replace(/&amp;/gi, "&")
-    .replace(/&lt;/gi, "<")
-    .replace(/&gt;/gi, ">")
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;|&apos;/gi, "'")
-    .replace(/\s+/g, " ")
-    .trim();
+  return htmlToPlainText(value);
+}
+
+function cleanJobDescription(value: string): string {
+  return htmlToPlainText(value, { preserveNewlines: true }).slice(0, 12_000);
 }
 
 export function detectCaptchaInHtml(html: string): boolean {
@@ -114,12 +114,15 @@ function mapGreenhouseFieldType(
 ): AgentFieldType | null {
   switch (ghType) {
     case "input_file":
+    case "input_hidden":
       return null;
     case "textarea":
       return "textarea";
     case "multi_value_single_select":
+    case "single_select":
       return "select";
     case "multi_value_multi_select":
+    case "multi_select":
       return "multiselect";
     case "boolean":
     case "yes_no":
@@ -128,6 +131,27 @@ function mapGreenhouseFieldType(
     default:
       return inferTextFieldType(name, label);
   }
+}
+
+function extractGreenhouseOptions(
+  rawOptions: unknown,
+): AgentFieldOption[] | undefined {
+  if (!Array.isArray(rawOptions)) return undefined;
+  const options: AgentFieldOption[] = [];
+  for (const item of rawOptions) {
+    if (!isRecord(item)) continue;
+    const label = typeof item.label === "string" ? stripHtml(item.label) : "";
+    const rawVal =
+      typeof item.value === "string" || typeof item.value === "number"
+        ? String(item.value)
+        : typeof item.id === "string" || typeof item.id === "number"
+          ? String(item.id)
+          : "";
+    if (label && rawVal) {
+      options.push({ label, value: rawVal });
+    }
+  }
+  return options.length > 0 ? options : undefined;
 }
 
 export function parseGreenhouseTarget(
@@ -155,6 +179,7 @@ export function parseGreenhouseTarget(
 
 export function normalizeGreenhouseQuestions(
   rawQuestions: unknown,
+  section: AgentFieldSection = "application",
 ): InspectedFormField[] {
   if (!Array.isArray(rawQuestions)) return [];
 
@@ -168,45 +193,135 @@ export function normalizeGreenhouseQuestions(
     const required = Boolean(question.required);
     const rawFields = Array.isArray(question.fields) ? question.fields : [];
 
-    for (const subField of rawFields) {
-      if (!isRecord(subField)) continue;
-      const name = typeof subField.name === "string" ? subField.name : "";
-      const rawType =
-        typeof subField.type === "string" ? subField.type : "input_text";
-      if (!name || seenIds.has(name)) continue;
+    if (rawFields.length > 0) {
+      const hasResumeFile = rawFields.some(
+        (sf) =>
+          isRecord(sf) &&
+          sf.type === "input_file" &&
+          typeof sf.name === "string" &&
+          /resume/i.test(sf.name),
+      );
+      if (hasResumeFile) {
+        // KanScout attaches the user's Resume PDF directly and renders a file card;
+        // skip the companion `resume_text` ("Enter manually") textarea.
+        continue;
+      }
 
-      const mappedType = mapGreenhouseFieldType(rawType, name, label);
-      if (!mappedType) continue;
+      const hasOptionalCoverLetterFile =
+        !required &&
+        rawFields.some(
+          (sf) =>
+            isRecord(sf) &&
+            sf.type === "input_file" &&
+            typeof sf.name === "string" &&
+            /cover_letter/i.test(sf.name),
+        );
+      if (hasOptionalCoverLetterFile) {
+        continue;
+      }
 
-      const options: AgentFieldOption[] | undefined = Array.isArray(
-        subField.values,
-      )
-        ? subField.values
-            .filter(
-              (v): v is { label: string; value: string | number } =>
-                isRecord(v) &&
-                typeof v.label === "string" &&
-                (typeof v.value === "string" || typeof v.value === "number"),
-            )
-            .map((v) => ({
-              label: stripHtml(v.label),
-              value: String(v.value),
-            }))
-        : undefined;
+      for (const subField of rawFields) {
+        if (!isRecord(subField)) continue;
+        const name = typeof subField.name === "string" ? subField.name : "";
+        const rawType =
+          typeof subField.type === "string" ? subField.type : "input_text";
+        if (!name || seenIds.has(name)) continue;
+        if (/^(?:latitude|longitude)$/i.test(name)) continue;
 
-      seenIds.add(name);
-      fields.push({
-        id: name,
-        name,
-        label: label || name,
-        type: mappedType,
-        required,
-        ...(options && options.length > 0 ? { options } : {}),
-      });
+        const mappedType = mapGreenhouseFieldType(rawType, name, label);
+        if (!mappedType) continue;
+
+        const options =
+          extractGreenhouseOptions(subField.values) ??
+          extractGreenhouseOptions(subField.answer_options);
+
+        seenIds.add(name);
+        fields.push({
+          id: name,
+          name,
+          label: label || name,
+          type: mappedType,
+          required,
+          ...(section !== "application" ? { section } : {}),
+          ...(options ? { options } : {}),
+        });
+      }
+      continue;
+    }
+
+    // Flat question format (used by some compliance / demographic payloads)
+    const rawName =
+      typeof question.name === "string" && question.name.trim()
+        ? question.name.trim()
+        : typeof question.id === "string" || typeof question.id === "number"
+          ? section === "demographic" && /^\d+$/.test(String(question.id))
+            ? `demographic_${String(question.id)}`
+            : String(question.id)
+          : "";
+    if (!rawName || seenIds.has(rawName)) continue;
+
+    const rawType =
+      typeof question.answer_type === "string"
+        ? question.answer_type
+        : typeof question.type === "string"
+          ? question.type
+          : "input_text";
+    const mappedType = mapGreenhouseFieldType(rawType, rawName, label);
+    if (!mappedType) continue;
+
+    const options =
+      extractGreenhouseOptions(question.answer_options) ??
+      extractGreenhouseOptions(question.values);
+
+    seenIds.add(rawName);
+    fields.push({
+      id: rawName,
+      name: rawName,
+      label: label || rawName,
+      type: mappedType,
+      required,
+      ...(section !== "application" ? { section } : {}),
+      ...(options ? { options } : {}),
+    });
+  }
+
+  return fields;
+}
+
+export function normalizeGreenhouseCompliance(
+  rawCompliance: unknown,
+): InspectedFormField[] {
+  if (!Array.isArray(rawCompliance)) return [];
+
+  const fields: InspectedFormField[] = [];
+  const seenIds = new Set<string>();
+
+  for (const entry of rawCompliance) {
+    if (!isRecord(entry)) continue;
+    const batch = Array.isArray(entry.questions)
+      ? normalizeGreenhouseQuestions(entry.questions, "compliance")
+      : normalizeGreenhouseQuestions([entry], "compliance");
+
+    for (const field of batch) {
+      if (seenIds.has(field.id)) continue;
+      seenIds.add(field.id);
+      fields.push(field);
     }
   }
 
   return fields;
+}
+
+export function normalizeGreenhouseDemographicQuestions(
+  rawDemographics: unknown,
+): InspectedFormField[] {
+  if (Array.isArray(rawDemographics)) {
+    return normalizeGreenhouseQuestions(rawDemographics, "demographic");
+  }
+  if (isRecord(rawDemographics) && Array.isArray(rawDemographics.questions)) {
+    return normalizeGreenhouseQuestions(rawDemographics.questions, "demographic");
+  }
+  return [];
 }
 
 const STANDARD_GREENHOUSE_FALLBACK_FIELDS: InspectedFormField[] = [
@@ -222,10 +337,21 @@ async function inspectGreenhouseForm(url: URL): Promise<InspectedJobForm> {
     const apiUrl = `https://boards-api.greenhouse.io/v1/boards/${encodeURIComponent(target.boardToken)}/jobs/${encodeURIComponent(target.jobId)}?questions=true`;
     const payload = await fetchJsonSafe(apiUrl);
     if (isRecord(payload)) {
-      const fields = normalizeGreenhouseQuestions(payload.questions);
+      const mergedRaw = [
+        ...normalizeGreenhouseQuestions(payload.questions),
+        ...normalizeGreenhouseQuestions(payload.location_questions),
+        ...normalizeGreenhouseCompliance(payload.compliance),
+        ...normalizeGreenhouseDemographicQuestions(payload.demographic_questions),
+      ];
+      const seenIds = new Set<string>();
+      const fields = mergedRaw.filter((field) => {
+        if (seenIds.has(field.id)) return false;
+        seenIds.add(field.id);
+        return true;
+      });
       const description =
         typeof payload.content === "string"
-          ? stripHtml(payload.content).slice(0, 12_000)
+          ? cleanJobDescription(payload.content)
           : await fetchPostingDescription(url.href);
       const applyUrl =
         typeof payload.absolute_url === "string" &&
@@ -244,15 +370,11 @@ async function inspectGreenhouseForm(url: URL): Promise<InspectedJobForm> {
   }
 
   const html = await fetchHtmlSafe(url.href);
-  const blockedByCaptcha = html ? detectCaptchaInHtml(html) : false;
   return {
     source: "greenhouse",
     applyUrl: url.href,
     jobDescription: html ? extractPostingDescription(html) : null,
-    canAutoSubmit: !blockedByCaptcha,
-    ...(blockedByCaptcha
-      ? { blockReason: "CAPTCHA verification is required on this Greenhouse form." }
-      : {}),
+    canAutoSubmit: true,
     fields: STANDARD_GREENHOUSE_FALLBACK_FIELDS,
   };
 }
@@ -268,21 +390,56 @@ export function parseLeverTarget(
   };
 }
 
+function extractBalancedLiBlocks(html: string, startRegex: RegExp): string[] {
+  const blocks: string[] = [];
+  const tagRegex = /<\/?li\b[^>]*>/gi;
+
+  for (const match of html.matchAll(startRegex)) {
+    const startIdx = match.index;
+    if (startIdx === undefined) continue;
+    const contentStart = startIdx + match[0].length;
+    tagRegex.lastIndex = contentStart;
+
+    let depth = 1;
+    let endIdx = -1;
+    let tagMatch: RegExpExecArray | null;
+    while ((tagMatch = tagRegex.exec(html)) !== null) {
+      if (/^<\/li/i.test(tagMatch[0])) {
+        depth -= 1;
+        if (depth === 0) {
+          endIdx = tagMatch.index;
+          break;
+        }
+      } else {
+        depth += 1;
+      }
+    }
+
+    if (endIdx !== -1) {
+      blocks.push(html.slice(contentStart, endIdx));
+    }
+  }
+
+  return blocks;
+}
+
 export function extractLeverCustomQuestionsFromHtml(
   html: string,
 ): InspectedFormField[] {
   const fields: InspectedFormField[] = [];
   const seenNames = new Set<string>();
-  const labelBlocks = html.matchAll(
-    /<li\b[^>]*class=["'][^"']*application-question[^"']*["'][^>]*>([\s\S]*?)<\/li>/gi,
+  const blocks = extractBalancedLiBlocks(
+    html,
+    /<li\b[^>]*class=["'][^"']*application-question[^"']*["'][^>]*>/gi,
   );
 
-  for (const match of labelBlocks) {
-    const block = match[1];
+  for (const block of blocks) {
     const labelText = stripHtml(
       block.match(/<div\b[^>]*class=["'][^"']*application-label[^"']*["'][^>]*>([\s\S]*?)<\/div>/i)?.[1] ??
         "",
-    ).replace(/\*$/, "").trim();
+    )
+      .replace(/[*\u2731]+$/, "")
+      .trim();
     const required = /application-required|required/i.test(block);
     const nameMatch = block.match(/\bname=["'](cards\[[^\]]+\]\[[^\]]+\])["']/i);
     const name = nameMatch?.[1];
@@ -296,6 +453,7 @@ export function extractLeverCustomQuestionsFromHtml(
     const hasCheckbox = /type=["']checkbox["']/i.test(block);
 
     const options: AgentFieldOption[] = [];
+    const seenValues = new Set<string>();
     if (hasSelect) {
       const optionMatches = block.matchAll(
         /<option\b[^>]*value=["']([^"']*)["'][^>]*>([\s\S]*?)<\/option>/gi,
@@ -303,15 +461,22 @@ export function extractLeverCustomQuestionsFromHtml(
       for (const opt of optionMatches) {
         const val = opt[1].trim();
         const optLabel = stripHtml(opt[2]);
-        if (val && optLabel) options.push({ label: optLabel, value: val });
+        if (val && optLabel && !seenValues.has(val)) {
+          seenValues.add(val);
+          options.push({ label: optLabel, value: val });
+        }
       }
     } else if (hasRadio || hasCheckbox) {
-      const choiceMatches = block.matchAll(
-        /<input\b[^>]*value=["']([^"']+)["'][^>]*>/gi,
-      );
-      for (const opt of choiceMatches) {
-        const val = opt[1].trim();
-        if (val) options.push({ label: val, value: val });
+      const inputMatches = block.matchAll(/<input\b[^>]*>/gi);
+      for (const inputMatch of inputMatches) {
+        const tag = inputMatch[0];
+        if (!/\btype=["'](?:radio|checkbox)["']/i.test(tag)) continue;
+        const valMatch = tag.match(/\bvalue=["']([^"']+)["']/i);
+        const val = valMatch?.[1] ? stripHtml(valMatch[1]) : "";
+        if (val && !seenValues.has(val)) {
+          seenValues.add(val);
+          options.push({ label: val, value: val });
+        }
       }
     }
 
@@ -374,16 +539,12 @@ async function inspectLeverForm(url: URL): Promise<InspectedJobForm> {
   const customQuestions = applyHtml
     ? extractLeverCustomQuestionsFromHtml(applyHtml)
     : [];
-  const blockedByCaptcha = applyHtml ? detectCaptchaInHtml(applyHtml) : false;
 
   return {
     source: "lever",
     applyUrl,
     jobDescription: description,
-    canAutoSubmit: !blockedByCaptcha,
-    ...(blockedByCaptcha
-      ? { blockReason: "CAPTCHA verification is required on this Lever application form." }
-      : {}),
+    canAutoSubmit: true,
     fields: [...STANDARD_LEVER_FIELDS, ...customQuestions],
   };
 }
@@ -453,7 +614,7 @@ async function inspectWorkableForm(url: URL): Promise<InspectedJobForm> {
 
   const description =
     isRecord(jobJson) && typeof jobJson.description === "string"
-      ? stripHtml(jobJson.description).slice(0, 12_000)
+      ? cleanJobDescription(jobJson.description)
       : html
         ? extractPostingDescription(html)
         : null;
@@ -495,16 +656,11 @@ async function inspectWorkableForm(url: URL): Promise<InspectedJobForm> {
     }
   }
 
-  const blockedByCaptcha = html ? detectCaptchaInHtml(html) : false;
-
   return {
     source: "workable",
     applyUrl: `https://apply.workable.com/${encodeURIComponent(target.company)}/j/${encodeURIComponent(target.shortcode)}/apply/`,
     jobDescription: description,
-    canAutoSubmit: !blockedByCaptcha,
-    ...(blockedByCaptcha
-      ? { blockReason: "CAPTCHA verification is required on this Workable form." }
-      : {}),
+    canAutoSubmit: true,
     fields,
   };
 }

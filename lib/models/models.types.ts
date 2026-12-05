@@ -39,6 +39,7 @@ export const AGENT_RUN_STATUSES = [
     "reasoning",
     "ready_for_review",
     "submitting",
+    "awaiting_captcha",
     "applied",
     "blocked",
     "failed",
@@ -62,6 +63,8 @@ export type AgentFieldType =
 
 export type AgentFieldSource = "profile" | "inferred" | "missing" | "user";
 
+export type AgentFieldSection = "application" | "compliance" | "demographic";
+
 export interface AgentFieldOption {
     label: string;
     value: string;
@@ -73,6 +76,7 @@ export interface AgentFormField {
     label: string;
     type: AgentFieldType;
     required: boolean;
+    section?: AgentFieldSection;
     options?: AgentFieldOption[];
     answer: string | string[] | boolean | null;
     source: AgentFieldSource;
@@ -97,6 +101,9 @@ export interface AgentApplicationRun {
     fitSummary?: string;
     blockReason?: string;
     error?: string;
+    liveViewUrl?: string;
+    liveViewExpiresAt?: string | Date;
+    kernelSessionId?: string;
     fields: AgentFormField[];
     steps: AgentStepLog[];
     startedAt: string | Date;

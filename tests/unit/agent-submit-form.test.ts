@@ -1,8 +1,11 @@
+import { APIError } from "@onkernel/sdk";
 import type { Locator, Page } from "playwright-core";
 import { describe, expect, it, vi } from "vitest";
 import {
   dismissCookieBanner,
   dismissCookieBanners,
+  fillComboboxOption,
+  isKernelConcurrencyError,
   registerCookieBannerHandlers,
 } from "@/lib/agent/submit-form";
 
@@ -166,5 +169,56 @@ describe("cookie consent dismissal helpers", () => {
     await registeredHandler(banner);
     expect(clicked).toEqual(["accept"]);
     expect(isBannerVisible()).toBe(false);
+  });
+});
+
+describe("React-Select combobox and Kernel concurrency helpers", () => {
+  it("types option label into combobox input and clicks matching option", async () => {
+    const events: string[] = [];
+    const combobox = {
+      scrollIntoViewIfNeeded: vi.fn(async () => undefined),
+      click: vi.fn(async () => {
+        events.push("click-combobox");
+      }),
+      evaluate: vi.fn(async () => "input"),
+      fill: vi.fn(async (val: string) => {
+        events.push(`fill:${val}`);
+      }),
+    } as unknown as Locator;
+
+    const optionLocator = {
+      count: vi.fn(async () => 1),
+      click: vi.fn(async () => {
+        events.push("click-option");
+      }),
+    };
+
+    const page = {
+      getByRole: vi.fn(() => ({
+        first: () => optionLocator,
+      })),
+    } as unknown as Page;
+
+    const ok = await fillComboboxOption(page, combobox, "I don't wish to answer");
+    expect(ok).toBe(true);
+    expect(events).toEqual([
+      "click-combobox",
+      "fill:I don't wish to answer",
+      "click-option",
+    ]);
+  });
+
+  it("detects Kernel API 429/409 and concurrency limit error messages", () => {
+    expect(
+      isKernelConcurrencyError(
+        new APIError(429, { message: "Too many concurrent browsers" }, "429", new Headers()),
+      ),
+    ).toBe(true);
+    expect(
+      isKernelConcurrencyError(
+        new APIError(409, { message: "Concurrency limit reached" }, "409", new Headers()),
+      ),
+    ).toBe(true);
+    expect(isKernelConcurrencyError(new Error("Random network glitch"))).toBe(false);
   });
 });

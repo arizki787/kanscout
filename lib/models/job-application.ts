@@ -52,6 +52,10 @@ const AgentFormFieldSchema = new Schema(
             required: true,
         },
         required: { type: Boolean, required: true, default: false },
+        section: {
+            type: String,
+            enum: ["application", "compliance", "demographic"],
+        },
         options: { type: [AgentFieldOptionSchema], default: undefined },
         answer: { type: Schema.Types.Mixed, default: null },
         source: {
@@ -93,6 +97,9 @@ const AgentRunSchema = new Schema(
         fitSummary: { type: String },
         blockReason: { type: String },
         error: { type: String },
+        liveViewUrl: { type: String },
+        liveViewExpiresAt: { type: Date },
+        kernelSessionId: { type: String },
         fields: { type: [AgentFormFieldSchema], default: [] },
         steps: { type: [AgentStepLogSchema], default: [] },
         startedAt: { type: Date, required: true, default: Date.now },

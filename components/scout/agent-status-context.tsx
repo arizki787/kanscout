@@ -37,10 +37,12 @@ interface AgentStatusContextValue {
   applications: JobApplication[];
   hasResumePdf: boolean;
   resumeFileName: string | null;
+  resumeFileSize: number | null;
   activeReviewId: string | null;
   activeReviewApplication: JobApplication | null;
   startingUrl: string | null;
   submittingId: string | null;
+  resolvingCaptchaId: string | null;
   openReview: (applicationId: string) => void;
   closeReview: () => void;
   refreshApplications: () => Promise<void>;
@@ -48,6 +50,10 @@ interface AgentStatusContextValue {
   submitReviewedApplication: (
     applicationId: string,
     fields: ReviewedFieldInput[],
+  ) => Promise<SubmitAgentApplyResult>;
+  resolveCaptchaSession: (
+    applicationId: string,
+    action: "complete" | "cancel",
   ) => Promise<SubmitAgentApplyResult>;
   getRunByJobUrl: (url: string) => JobApplication | undefined;
 }
@@ -57,6 +63,7 @@ const ACTIVE_AGENT_STATUSES = new Set<AgentRunStatus>([
   "inspecting",
   "reasoning",
   "submitting",
+  "awaiting_captcha",
 ]);
 
 const POLL_INTERVAL_MS = 2_500;
@@ -67,6 +74,7 @@ interface AgentStatusProviderProps {
   initialApplications: JobApplication[];
   initialHasResumePdf: boolean;
   initialResumeFileName: string | null;
+  initialResumeFileSize?: number | null;
   children: ReactNode;
 }
 
@@ -85,6 +93,7 @@ export function AgentStatusProvider({
   initialApplications,
   initialHasResumePdf,
   initialResumeFileName,
+  initialResumeFileSize = null,
   children,
 }: AgentStatusProviderProps) {
   const [applications, setApplications] =
@@ -93,9 +102,15 @@ export function AgentStatusProvider({
   const [resumeFileName, setResumeFileName] = useState<string | null>(
     initialResumeFileName,
   );
+  const [resumeFileSize, setResumeFileSize] = useState<number | null>(
+    initialResumeFileSize,
+  );
   const [activeReviewId, setActiveReviewId] = useState<string | null>(null);
   const [startingUrl, setStartingUrl] = useState<string | null>(null);
   const [submittingId, setSubmittingId] = useState<string | null>(null);
+  const [resolvingCaptchaId, setResolvingCaptchaId] = useState<string | null>(
+    null,
+  );
 
   const hasActiveRuns = useMemo(
     () =>
@@ -115,6 +130,7 @@ export function AgentStatusProvider({
         applications?: JobApplication[];
         hasResumePdf?: boolean;
         resumeFileName?: string | null;
+        resumeFileSize?: number | null;
       };
       if (Array.isArray(payload.applications)) {
         setApplications(payload.applications);
@@ -127,6 +143,12 @@ export function AgentStatusProvider({
         typeof payload.resumeFileName === "string"
       ) {
         setResumeFileName(payload.resumeFileName);
+      }
+      if (
+        payload.resumeFileSize === null ||
+        typeof payload.resumeFileSize === "number"
+      ) {
+        setResumeFileSize(payload.resumeFileSize);
       }
     } catch (error) {
       console.error("[Agent Status] Failed to refresh runs:", error);
@@ -239,6 +261,52 @@ export function AgentStatusProvider({
     [],
   );
 
+  const resolveCaptchaSession = useCallback(
+    async (
+      applicationId: string,
+      action: "complete" | "cancel",
+    ): Promise<SubmitAgentApplyResult> => {
+      setResolvingCaptchaId(applicationId);
+      try {
+        const response = await fetch(
+          `/api/agent/applications/${encodeURIComponent(applicationId)}/captcha`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action }),
+          },
+        );
+
+        const payload = (await response.json()) as {
+          data?: JobApplication;
+          error?: string;
+        };
+
+        if (!response.ok || !payload.data) {
+          return {
+            ok: false,
+            error:
+              payload.error ?? "Unable to update CAPTCHA verification session.",
+          };
+        }
+
+        setApplications((current) => upsertApplication(current, payload.data!));
+        return { ok: true, application: payload.data };
+      } catch (error) {
+        return {
+          ok: false,
+          error:
+            error instanceof Error
+              ? error.message
+              : "Network error while verifying CAPTCHA session.",
+        };
+      } finally {
+        setResolvingCaptchaId(null);
+      }
+    },
+    [],
+  );
+
   const openReview = useCallback((applicationId: string) => {
     setActiveReviewId(applicationId);
   }, []);
@@ -262,30 +330,36 @@ export function AgentStatusProvider({
       applications,
       hasResumePdf,
       resumeFileName,
+      resumeFileSize,
       activeReviewId,
       activeReviewApplication,
       startingUrl,
       submittingId,
+      resolvingCaptchaId,
       openReview,
       closeReview,
       refreshApplications,
       startAgentApply,
       submitReviewedApplication,
+      resolveCaptchaSession,
       getRunByJobUrl,
     }),
     [
       applications,
       hasResumePdf,
       resumeFileName,
+      resumeFileSize,
       activeReviewId,
       activeReviewApplication,
       startingUrl,
       submittingId,
+      resolvingCaptchaId,
       openReview,
       closeReview,
       refreshApplications,
       startAgentApply,
       submitReviewedApplication,
+      resolveCaptchaSession,
       getRunByJobUrl,
     ],
   );

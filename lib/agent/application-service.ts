@@ -6,9 +6,18 @@ import {
   validateProfileForSubmit,
   type SessionUserLike,
 } from "@/lib/agent/profile-prerequisites";
-import { upsertAgentStep } from "@/lib/agent/run-helpers";
+import {
+  finalizeAgentSubmission,
+  sanitizeJobApplicationDto,
+  upsertAgentStep,
+} from "@/lib/agent/run-helpers";
+import {
+  deleteKernelBrowserSafe,
+  verifyOrCompleteLiveSubmission,
+} from "@/lib/agent/submit-form";
 import connectDB from "@/lib/db";
 import {
+  agentCaptchaResolvedEvent,
   agentPrepareEvent,
   agentSubmitEvent,
   inngest,
@@ -33,6 +42,7 @@ export interface AgentApplicationsListResponse {
   applications: JobApplicationDto[];
   hasResumePdf: boolean;
   resumeFileName: string | null;
+  resumeFileSize: number | null;
 }
 
 export interface ReviewedFieldPatch {
@@ -45,6 +55,7 @@ const IN_PROGRESS_STATUSES = new Set([
   "inspecting",
   "reasoning",
   "submitting",
+  "awaiting_captcha",
 ]);
 
 function isValidReviewedAnswer(
@@ -110,18 +121,21 @@ export async function listAgentApplicationsForUser(
       .limit(20)
       .lean(),
     Profile.findOne({ userId })
-      .select("resume.storagePath resume.fileName")
+      .select("resume.storagePath resume.fileName resume.fileSize")
       .lean(),
   ]);
 
   const typedProfile = profile as {
-    resume?: { storagePath?: string; fileName?: string };
+    resume?: { storagePath?: string; fileName?: string; fileSize?: number };
   } | null;
 
   return {
-    applications: JSON.parse(JSON.stringify(rawApps)) as JobApplicationDto[],
+    applications: (
+      JSON.parse(JSON.stringify(rawApps)) as JobApplicationDto[]
+    ).map(sanitizeJobApplicationDto),
     hasResumePdf: Boolean(typedProfile?.resume?.storagePath),
     resumeFileName: typedProfile?.resume?.fileName ?? null,
+    resumeFileSize: typedProfile?.resume?.fileSize ?? null,
   };
 }
 
@@ -207,7 +221,9 @@ export async function initiateAgentPrepare({
   ) {
     return {
       status: 200,
-      data: JSON.parse(JSON.stringify(existing)) as JobApplicationDto,
+      data: sanitizeJobApplicationDto(
+        JSON.parse(JSON.stringify(existing)) as JobApplicationDto,
+      ),
       alreadyInProgress: true,
     };
   }
@@ -290,7 +306,9 @@ export async function initiateAgentPrepare({
 
   return {
     status: 202,
-    data: JSON.parse(JSON.stringify(doc)) as JobApplicationDto,
+    data: sanitizeJobApplicationDto(
+      JSON.parse(JSON.stringify(doc)) as JobApplicationDto,
+    ),
   };
 }
 
@@ -307,7 +325,7 @@ export async function initiateAgentSubmit({
 }): Promise<
   | { status: 202; data: JobApplicationDto }
   | {
-      status: 400 | 404 | 409 | 503;
+      status: 400 | 404 | 409 | 429 | 503;
       error: string;
       missingProfile?: string[];
       missingFields?: string[];
@@ -319,11 +337,14 @@ export async function initiateAgentSubmit({
 
   await connectDB();
 
-  const [doc, profile] = await Promise.all([
+  const [doc, profile, activeBrowserCount] = await Promise.all([
     JobApplication.findOne({ _id: applicationId, userId }),
     Profile.findOne({ userId })
       .select("personalInfo skills workExperience resume")
       .lean(),
+    JobApplication.countDocuments({
+      "agent.status": { $in: ["submitting", "awaiting_captcha"] },
+    }),
   ]);
 
   if (!doc || !doc.agent) {
@@ -334,8 +355,19 @@ export async function initiateAgentSubmit({
   if (agent.status === "applied" || doc.status === "applied") {
     return { status: 409, error: "This application has already been submitted." };
   }
-  if (agent.status === "submitting") {
+  if (agent.status === "submitting" || agent.status === "awaiting_captcha") {
     return { status: 409, error: "This application is already being submitted." };
+  }
+  const maxConcurrent = Math.max(
+    1,
+    Number.parseInt(process.env.KERNEL_MAX_CONCURRENT_SESSIONS ?? "3", 10) || 3,
+  );
+  if (activeBrowserCount >= maxConcurrent) {
+    return {
+      status: 429,
+      error:
+        "All cloud browser agents are currently busy. Please finish any active verification or try again in a moment.",
+    };
   }
   if (!agent.canAutoSubmit) {
     return {
@@ -437,6 +469,114 @@ export async function initiateAgentSubmit({
 
   return {
     status: 202,
-    data: JSON.parse(JSON.stringify(doc)) as JobApplicationDto,
+    data: sanitizeJobApplicationDto(
+      JSON.parse(JSON.stringify(doc)) as JobApplicationDto,
+    ),
+  };
+}
+
+export async function resolveAgentCaptchaSession({
+  applicationId,
+  userId,
+  action,
+}: {
+  applicationId: string;
+  userId: string;
+  action: "complete" | "cancel";
+}): Promise<
+  | { status: 200; data: JobApplicationDto }
+  | { status: 400 | 404 | 409; error: string }
+> {
+  if (!mongoose.Types.ObjectId.isValid(applicationId)) {
+    return { status: 400, error: "Invalid application ID." };
+  }
+
+  await connectDB();
+  const doc = await JobApplication.findOne({ _id: applicationId, userId });
+  if (!doc?.agent) {
+    return { status: 404, error: "Agent application run not found." };
+  }
+
+  const agent = doc.agent as AgentApplicationRun;
+  if (agent.status !== "awaiting_captcha" || !agent.kernelSessionId) {
+    return {
+      status: 409,
+      error: "No active CAPTCHA verification session for this application.",
+    };
+  }
+
+  const sessionId = agent.kernelSessionId;
+  const runId = agent.runId;
+
+  if (action === "cancel") {
+    await deleteKernelBrowserSafe(sessionId);
+    agent.status = "ready_for_review";
+    agent.canAutoSubmit = true;
+    agent.liveViewUrl = undefined;
+    agent.liveViewExpiresAt = undefined;
+    agent.kernelSessionId = undefined;
+    agent.blockReason = undefined;
+    agent.error = undefined;
+    agent.steps = upsertAgentStep(agent.steps ?? [], {
+      key: "submit_form",
+      label: "Live verification cancelled — ready to retry",
+      status: "warning",
+    });
+    agent.updatedAt = new Date();
+    doc.markModified("agent");
+    await doc.save();
+
+    await inngest
+      .send(
+        agentCaptchaResolvedEvent.create({
+          applicationId: doc._id.toString(),
+          userId,
+          runId,
+        }),
+      )
+      .catch(() => undefined);
+
+    return {
+      status: 200,
+      data: sanitizeJobApplicationDto(
+        JSON.parse(JSON.stringify(doc)) as JobApplicationDto,
+      ),
+    };
+  }
+
+  const verifyResult = await verifyOrCompleteLiveSubmission(sessionId);
+  if (verifyResult.status === "still_captcha") {
+    return { status: 409, error: verifyResult.reason };
+  }
+
+  const finalized = await finalizeAgentSubmission({
+    applicationId: doc._id.toString(),
+    userId,
+    runId,
+    result:
+      verifyResult.status === "submitted"
+        ? {
+            status: "submitted",
+            confirmationText: verifyResult.confirmationText,
+          }
+        : {
+            status: "failed",
+            reason: verifyResult.reason,
+          },
+  });
+
+  await inngest
+    .send(
+      agentCaptchaResolvedEvent.create({
+        applicationId: doc._id.toString(),
+        userId,
+        runId,
+      }),
+    )
+    .catch(() => undefined);
+
+  return {
+    status: 200,
+    data: finalized as JobApplicationDto,
   };
 }

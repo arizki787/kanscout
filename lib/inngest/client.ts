@@ -15,6 +15,10 @@ export const agentSubmitEvent = eventType("agent/apply.submit", {
   schema: staticSchema<AgentApplyEventData>(),
 });
 
+export const agentCaptchaResolvedEvent = eventType("agent/apply.captcha-resolved", {
+  schema: staticSchema<AgentApplyEventData>(),
+});
+
 export const inngest = new Inngest({
   id: "kanscout",
 });

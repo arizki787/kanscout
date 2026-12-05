@@ -219,6 +219,7 @@ export function validateAgentAnswersPayload(
       label: field.label,
       type: field.type,
       required: field.required,
+      ...(field.section ? { section: field.section } : {}),
       ...(field.options ? { options: field.options } : {}),
       answer,
       source,
@@ -235,6 +236,10 @@ export function validateAgentAnswersPayload(
 export async function prepareAgentAnswers(
   input: AgentReasoningInput,
 ): Promise<AgentReasoningOutput> {
+  const isSelfIdField = (field: InspectedFormField) =>
+    field.section === "compliance" || field.section === "demographic";
+  const standardFields = input.fields.filter((field) => !isSelfIdField(field));
+
   const sanitizedProfile = {
     personalInfo: {
       fullName:
@@ -278,7 +283,7 @@ export async function prepareAgentAnswers(
         url: input.job.url,
         description: (input.job.description ?? "").slice(0, 8_000),
       },
-      formFields: input.fields,
+      formFields: standardFields,
     }),
   ].join("\n\n");
 
@@ -288,15 +293,32 @@ export async function prepareAgentAnswers(
     validate: (parsed) =>
       validateAgentAnswersPayload(
         parsed,
-        input.fields,
+        standardFields,
         input.profile,
         input.sessionUser,
       ),
   });
 
+  const preparedById = new Map(data.fields.map((field) => [field.id, field]));
+  const mergedFields: AgentFormField[] = input.fields.map((field) => {
+    const prepared = preparedById.get(field.id);
+    if (prepared) return prepared;
+    return {
+      id: field.id,
+      name: field.name,
+      label: field.label,
+      type: field.type,
+      required: field.required,
+      ...(field.section ? { section: field.section } : {}),
+      ...(field.options ? { options: field.options } : {}),
+      answer: null,
+      source: "missing",
+    };
+  });
+
   return {
     fitSummary: data.fitSummary,
-    fields: data.fields,
+    fields: mergedFields,
     providerUsed: provider,
   };
 }

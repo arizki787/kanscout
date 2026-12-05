@@ -201,12 +201,12 @@ export default function JobApplicationCard({
         </CardContent>
       </Card>
       <Dialog open={isEditing} onOpenChange={setIsEditing}>
-        <DialogContent className="max-h-9/10 lg:max-h-screen overflow-y-auto">
+        <DialogContent className="max-h-9/10 lg:max-h-screen overflow-y-auto overflow-x-hidden">
           <DialogHeader>
             <DialogTitle>Job Application Info</DialogTitle>
             <DialogDescription>View the job application</DialogDescription>
           </DialogHeader>
-          <form className="space-y-4" onSubmit={handleUpdate}>
+          <form className="min-w-0 space-y-4" onSubmit={handleUpdate}>
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-2">
@@ -295,7 +295,7 @@ export default function JobApplicationCard({
                   placeholder="Brief description of the role..."
                   value={formData.description}
                   onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                  className="w-full max-h-30 min-h-24 overflow-y-auto resize-y break-words whitespace-pre-wrap rounded-xl border px-4 py-3"
+                  className="field-sizing-fixed min-w-0 w-full max-h-30 min-h-24 overflow-y-auto overflow-x-hidden resize-y wrap-anywhere whitespace-pre-wrap rounded-xl border px-4 py-3"
                 />
               </div>
               <div className="space-y-2">
@@ -307,7 +307,7 @@ export default function JobApplicationCard({
                   onChange={(e) =>
                     setFormData({ ...formData, notes: e.target.value })
                   }
-                  className="w-full max-h-30 min-h-24 overflow-y-auto resize-y break-words whitespace-pre-wrap rounded-xl border px-4 py-3"
+                  className="field-sizing-fixed min-w-0 w-full max-h-30 min-h-24 overflow-y-auto overflow-x-hidden resize-y wrap-anywhere whitespace-pre-wrap rounded-xl border px-4 py-3"
                 />
               </div>
             </div>

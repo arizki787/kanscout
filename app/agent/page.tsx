@@ -5,6 +5,7 @@ import AgentApplyDialog from "@/components/scout/agent-apply-dialog";
 import { AgentStatusProvider } from "@/components/scout/agent-status-context";
 import AIApplicationStatus from "@/components/scout/ai-application-status";
 import JobListing from "@/components/scout/job-listing";
+import { sanitizeJobApplicationDto } from "@/lib/agent/run-helpers";
 import { getSession } from "@/lib/auth/auth";
 import connectDB from "@/lib/db";
 import { JobApplication, Profile } from "@/lib/models";
@@ -35,14 +36,14 @@ async function AgentPageContent() {
       .lean(),
     Profile.findOne({ userId: session.user.id })
       .select(
-        "skills workExperience education personalInfo.links.portfolio certifications resume.storagePath resume.fileName",
+        "skills workExperience education personalInfo.links.portfolio certifications resume.storagePath resume.fileName resume.fileSize",
       )
       .lean(),
   ]);
 
-  const serializedAgentRuns = JSON.parse(
-    JSON.stringify(agentRuns),
-  ) as JobApplicationDto[];
+  const serializedAgentRuns = (
+    JSON.parse(JSON.stringify(agentRuns)) as JobApplicationDto[]
+  ).map(sanitizeJobApplicationDto);
 
   const profileTasks = [
     { id: 1, label: "Skills added", done: Boolean(profile?.skills?.length) },
@@ -99,6 +100,10 @@ async function AgentPageContent() {
           initialResumeFileName={
             (profile as { resume?: { fileName?: string } } | null)?.resume
               ?.fileName ?? null
+          }
+          initialResumeFileSize={
+            (profile as { resume?: { fileSize?: number } } | null)?.resume
+              ?.fileSize ?? null
           }
         >
           <div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[270px_minmax(0,1fr)]">

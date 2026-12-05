@@ -29,6 +29,17 @@ export function upsertAgentStep(
   return updated;
 }
 
+export function sanitizeJobApplicationDto<T>(doc: T): T {
+  if (!doc || typeof doc !== "object") return doc;
+  const record = doc as Record<string, unknown>;
+  if (record.agent && typeof record.agent === "object") {
+    const agent = { ...(record.agent as Record<string, unknown>) };
+    delete agent.kernelSessionId;
+    return { ...record, agent } as T;
+  }
+  return doc;
+}
+
 export function invalidateBoardAndAgentCaches(userId: string): void {
   revalidateTag(`board-${userId}`, { expire: 0 });
   revalidatePath("/dashboard");
@@ -82,7 +93,7 @@ export async function updateAgentRunState(patch: AgentRunPatch) {
 
   doc.markModified("agent");
   await doc.save();
-  return JSON.parse(JSON.stringify(doc));
+  return sanitizeJobApplicationDto(JSON.parse(JSON.stringify(doc)));
 }
 
 function formatAppliedSummaryNote(
@@ -153,6 +164,9 @@ export async function finalizeAgentSubmission({
     agent.submittedAt = now;
     agent.error = undefined;
     agent.blockReason = undefined;
+    agent.liveViewUrl = undefined;
+    agent.liveViewExpiresAt = undefined;
+    agent.kernelSessionId = undefined;
     agent.steps = upsertAgentStep(agent.steps ?? [], {
       key: "submit_form",
       label: "Application submitted",
@@ -164,12 +178,54 @@ export async function finalizeAgentSubmission({
     doc.markModified("agent");
     await doc.save();
     invalidateBoardAndAgentCaches(userId);
-    return JSON.parse(JSON.stringify(doc));
+    return sanitizeJobApplicationDto(JSON.parse(JSON.stringify(doc)));
+  }
+
+  if (result.status === "awaiting_captcha") {
+    agent.status = "awaiting_captcha";
+    agent.canAutoSubmit = true;
+    agent.liveViewUrl = result.liveViewUrl;
+    agent.liveViewExpiresAt = new Date(result.expiresAt);
+    agent.kernelSessionId = result.sessionId;
+    agent.blockReason = result.reason;
+    agent.error = undefined;
+    agent.steps = upsertAgentStep(agent.steps ?? [], {
+      key: "submit_form",
+      label: "Waiting for CAPTCHA verification",
+      detail: result.reason,
+      status: "warning",
+    });
+    agent.updatedAt = now;
+    doc.markModified("agent");
+    await doc.save();
+    return sanitizeJobApplicationDto(JSON.parse(JSON.stringify(doc)));
+  }
+
+  if (result.status === "busy") {
+    agent.status = "failed";
+    agent.canAutoSubmit = true;
+    agent.liveViewUrl = undefined;
+    agent.liveViewExpiresAt = undefined;
+    agent.kernelSessionId = undefined;
+    agent.error = result.reason;
+    agent.steps = upsertAgentStep(agent.steps ?? [], {
+      key: "submit_form",
+      label: "Cloud browser agents are busy",
+      detail: result.reason,
+      status: "warning",
+    });
+    agent.updatedAt = now;
+    doc.markModified("agent");
+    await doc.save();
+    return sanitizeJobApplicationDto(JSON.parse(JSON.stringify(doc)));
   }
 
   if (result.status === "blocked") {
     agent.status = "blocked";
     agent.canAutoSubmit = false;
+    agent.liveViewUrl = undefined;
+    agent.liveViewExpiresAt = undefined;
+    agent.kernelSessionId = undefined;
     agent.blockReason =
       result.reason ?? "Application submission was blocked by an external gate.";
     agent.error = undefined;
@@ -182,10 +238,13 @@ export async function finalizeAgentSubmission({
     agent.updatedAt = now;
     doc.markModified("agent");
     await doc.save();
-    return JSON.parse(JSON.stringify(doc));
+    return sanitizeJobApplicationDto(JSON.parse(JSON.stringify(doc)));
   }
 
   agent.status = "failed";
+  agent.liveViewUrl = undefined;
+  agent.liveViewExpiresAt = undefined;
+  agent.kernelSessionId = undefined;
   agent.error = result.reason ?? "Application submission failed.";
   agent.steps = upsertAgentStep(agent.steps ?? [], {
     key: "submit_form",
@@ -196,7 +255,7 @@ export async function finalizeAgentSubmission({
   agent.updatedAt = now;
   doc.markModified("agent");
   await doc.save();
-  return JSON.parse(JSON.stringify(doc));
+  return sanitizeJobApplicationDto(JSON.parse(JSON.stringify(doc)));
 }
 
 export async function markAgentRunFailed({

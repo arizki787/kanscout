@@ -66,7 +66,7 @@ function JobApplicationForm({
 }) {
 
   return (
-    <form className="space-y-4" onSubmit={onSubmit}>
+    <form className="min-w-0 space-y-4" onSubmit={onSubmit}>
       <div className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
@@ -150,7 +150,7 @@ function JobApplicationForm({
         <div className="space-y-2">
           <Label htmlFor="description">Description</Label>
           <Textarea
-            className="w-full max-h-30 min-h-24 overflow-y-auto resize-y break-words whitespace-pre-wrap rounded-xl border px-4 py-3"
+            className="field-sizing-fixed min-w-0 w-full max-h-30 min-h-24 overflow-y-auto overflow-x-hidden resize-y wrap-anywhere whitespace-pre-wrap rounded-xl border px-4 py-3"
             id="description"
             rows={3}
             placeholder="Brief description of the role..."
@@ -163,7 +163,7 @@ function JobApplicationForm({
         <div className="space-y-2">
           <Label htmlFor="notes">Notes</Label>
           <Textarea
-            className="w-full max-h-30 min-h-24 overflow-y-auto resize-y break-words whitespace-pre-wrap rounded-xl border px-4 py-3"
+            className="field-sizing-fixed min-w-0 w-full max-h-30 min-h-24 overflow-y-auto overflow-x-hidden resize-y wrap-anywhere whitespace-pre-wrap rounded-xl border px-4 py-3"
             id="notes"
             rows={4}
             value={formData.notes}
@@ -236,7 +236,7 @@ function CreateJobApplicationDialog({
           </Button>
         }
       ></DialogTrigger>
-      <DialogContent className="max-h-9/10 lg:max-h-screen overflow-y-auto">
+      <DialogContent className="max-h-9/10 lg:max-h-screen overflow-y-auto overflow-x-hidden">
         <DialogHeader>
           <DialogTitle>Add Job Application</DialogTitle>
           <DialogDescription>Track a new job application</DialogDescription>

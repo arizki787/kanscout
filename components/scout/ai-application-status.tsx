@@ -17,6 +17,7 @@ const ACTIVE_STATUSES = new Set<AgentRunStatus>([
   "inspecting",
   "reasoning",
   "submitting",
+  "awaiting_captcha",
 ]);
 
 export function getAgentStatusMeta(status: AgentRunStatus): {
@@ -53,6 +54,11 @@ export function getAgentStatusMeta(status: AgentRunStatus): {
         label: "Submitting…",
         pillClass: "bg-primary/10 text-primary",
         spinning: true,
+      };
+    case "awaiting_captcha":
+      return {
+        label: "Verify CAPTCHA",
+        pillClass: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
       };
     case "applied":
       return {
@@ -154,7 +160,8 @@ export default function AIApplicationStatus() {
                       <LoaderCircle className="size-2.5 animate-spin" />
                     ) : app.agent.status === "applied" ? (
                       <CheckCircle2 className="size-2.5" />
-                    ) : app.agent.status === "blocked" ? (
+                    ) : app.agent.status === "blocked" ||
+                      app.agent.status === "awaiting_captcha" ? (
                       <AlertTriangle className="size-2.5" />
                     ) : app.agent.status === "failed" ? (
                       <XCircle className="size-2.5" />

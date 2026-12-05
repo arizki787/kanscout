@@ -3,6 +3,7 @@
 import { getSession } from "@/lib/auth/auth";
 import connectDB from "@/lib/db";
 import { createJobApplication } from "@/lib/actions/job-application";
+import { htmlToPlainText } from "@/lib/html-to-text";
 import { JobApplication } from "@/lib/models";
 import { inferJobSource, type JobSource } from "@/lib/job-source";
 
@@ -69,6 +70,14 @@ export async function addScoutedJobToWishlist(job: ScoutedJobInput) {
     };
   }
 
+  const cleanedDescription =
+    typeof job.description === "string"
+      ? htmlToPlainText(job.description, { preserveNewlines: true }).slice(
+          0,
+          12_000,
+        ) || undefined
+      : undefined;
+
   const result = await createJobApplication({
     company: job.company.trim(),
     position: job.title.trim(),
@@ -76,7 +85,7 @@ export async function addScoutedJobToWishlist(job: ScoutedJobInput) {
     jobUrl: job.url,
     source: job.source,
     status: "wishlist",
-    description: job.description ?? undefined,
+    description: cleanedDescription,
   });
 
   if ("error" in result) return result;
