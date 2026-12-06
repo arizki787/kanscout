@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Layer, ResponsiveContainer, Sankey, Tooltip } from "recharts";
 import type { LinkProps, NodeProps } from "recharts/types/chart/Sankey";
 import type {
@@ -127,7 +127,28 @@ export default function AnalyticsSankeyChart({
   data,
 }: AnalyticsSankeyChartProps) {
   const gradientPrefix = useId().replace(/:/g, "");
+  const containerRef = useRef<HTMLDivElement>(null);
+  const [containerWidth, setContainerWidth] = useState<number | null>(null);
   const [hoveredLinkIndex, setHoveredLinkIndex] = useState<number | null>(null);
+
+  useEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+
+    const updateWidth = () => {
+      const nextWidth = Math.round(el.getBoundingClientRect().width);
+      if (nextWidth > 0) {
+        setContainerWidth((prev) => (prev === nextWidth ? prev : nextWidth));
+      }
+    };
+
+    updateWidth();
+
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(updateWidth);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
 
   if (data.totalJobs === 0) {
     return (
@@ -147,12 +168,25 @@ export default function AnalyticsSankeyChart({
     );
   }
 
+  const isCompact = containerWidth !== null && containerWidth < 480;
+  const isVeryNarrow = containerWidth !== null && containerWidth < 340;
+  const fontSize = isVeryNarrow ? 9.5 : isCompact ? 10.5 : 12;
+  const nodeWidth = isCompact ? 6 : 8;
+  const nodePadding = isCompact ? 20 : 22;
+  const labelOffset = isCompact ? 6 : 10;
+  const chartHeight = isVeryNarrow ? 195 : isCompact ? 210 : 240;
+  const chartMargin = isVeryNarrow
+    ? { top: 16, right: 54, bottom: 16, left: 50 }
+    : isCompact
+      ? { top: 16, right: 62, bottom: 16, left: 56 }
+      : { top: 14, right: 108, bottom: 14, left: 92 };
+
   function renderNode(props: NodeProps) {
     const { x, y, width, height, index, payload } = props;
     const node = payload as unknown as SankeyNodePayload;
     const isSink = (node.targetLinks?.length ?? 0) === 0;
     // Place root and intermediate labels to the left of their bar, and right-edge sink labels outside to the right.
-    const labelX = isSink ? x + width + 10 : x - 10;
+    const labelX = isSink ? x + width + labelOffset : x - labelOffset;
     const textAnchor = isSink ? "start" : "end";
     const safeHeight = Math.max(height, 4);
     const labelY = y + safeHeight / 2;
@@ -165,8 +199,8 @@ export default function AnalyticsSankeyChart({
           y={y}
           width={width}
           height={safeHeight}
-          rx={4}
-          ry={4}
+          rx={isCompact ? 3 : 4}
+          ry={isCompact ? 3 : 4}
           fill={node.color ?? "#64748b"}
         />
         <text
@@ -174,14 +208,27 @@ export default function AnalyticsSankeyChart({
           y={labelY}
           textAnchor={textAnchor}
           dominantBaseline="central"
-          fontSize={12}
+          fontSize={fontSize}
           fill="#111827"
           className="select-none pointer-events-none"
         >
-          <tspan fontWeight={500}>{node.name}</tspan>
-          <tspan dx={5} fontWeight={600} fill="#4b5563">
-            {count}
-          </tspan>
+          {isCompact ? (
+            <>
+              <tspan x={labelX} dy="-0.5em" fontWeight={500}>
+                {node.name}
+              </tspan>
+              <tspan x={labelX} dy="1.15em" fontWeight={600} fill="#4b5563">
+                {count}
+              </tspan>
+            </>
+          ) : (
+            <>
+              <tspan fontWeight={500}>{node.name}</tspan>
+              <tspan dx={5} fontWeight={600} fill="#4b5563">
+                {count}
+              </tspan>
+            </>
+          )}
         </text>
       </Layer>
     );
@@ -225,38 +272,40 @@ export default function AnalyticsSankeyChart({
   }
 
   return (
-    <div className="w-full h-[200px] sm:h-[225px]">
-      <ResponsiveContainer width="100%" height="100%">
-        <Sankey
-          data={{ nodes: data.nodes, links: data.links }}
-          nodeWidth={8}
-          nodePadding={18}
-          linkCurvature={0.45}
-          sort={false}
-          verticalAlign="top"
-          align="justify"
-          margin={{ top: 10, right: 98, bottom: 10, left: 82 }}
-          node={renderNode}
-          link={renderLink}
-        >
-          <defs>
-            {data.links.map((link, index) => (
-              <linearGradient
-                key={`grad-${index}`}
-                id={`${gradientPrefix}-link-${index}`}
-                x1="0%"
-                y1="0%"
-                x2="100%"
-                y2="0%"
-              >
-                <stop offset="0%" stopColor={link.sourceColor} />
-                <stop offset="100%" stopColor={link.targetColor} />
-              </linearGradient>
-            ))}
-          </defs>
-          <Tooltip content={<SankeyTooltip totalJobs={data.totalJobs} />} />
-        </Sankey>
-      </ResponsiveContainer>
+    <div ref={containerRef} className="w-full min-w-0">
+      <div className="w-full" style={{ height: chartHeight }}>
+        <ResponsiveContainer width="100%" height="100%">
+          <Sankey
+            data={{ nodes: data.nodes, links: data.links }}
+            nodeWidth={nodeWidth}
+            nodePadding={nodePadding}
+            linkCurvature={0.45}
+            sort={false}
+            verticalAlign="top"
+            align="justify"
+            margin={chartMargin}
+            node={renderNode}
+            link={renderLink}
+          >
+            <defs>
+              {data.links.map((link, index) => (
+                <linearGradient
+                  key={`grad-${index}`}
+                  id={`${gradientPrefix}-link-${index}`}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="0%"
+                >
+                  <stop offset="0%" stopColor={link.sourceColor} />
+                  <stop offset="100%" stopColor={link.targetColor} />
+                </linearGradient>
+              ))}
+            </defs>
+            <Tooltip content={<SankeyTooltip totalJobs={data.totalJobs} />} />
+          </Sankey>
+        </ResponsiveContainer>
+      </div>
     </div>
   );
 }
