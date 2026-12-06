@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { inferJobSource, isJobSource, JOB_SOURCES } from "@/lib/job-source";
+import {
+  inferJobSource,
+  isJobSource,
+  JOB_SOURCES,
+  parseGreenhouseTarget,
+  parseLeverTarget,
+  parseWorkableTarget,
+} from "@/lib/job-source";
 
 describe("lib/job-source", () => {
   describe("isJobSource", () => {
@@ -67,6 +74,61 @@ describe("lib/job-source", () => {
       expect(inferJobSource("https://example.com/careers/software-engineer")).toBe("other");
       expect(inferJobSource("not a valid url :// oops")).toBe("other");
       expect(inferJobSource("ftp://files.example.com")).toBe("other");
+    });
+  });
+
+  describe("ATS posting target parsers", () => {
+    it("parses Greenhouse posting targets and rejects board index URLs", () => {
+      expect(
+        parseGreenhouseTarget(
+          new URL("https://boards.greenhouse.io/acme/jobs/12345"),
+        ),
+      ).toEqual({ boardToken: "acme", jobId: "12345" });
+
+      expect(
+        parseGreenhouseTarget(
+          new URL("https://job-boards.greenhouse.io/figma?gh_jid=998877"),
+        ),
+      ).toEqual({ boardToken: "figma", jobId: "998877" });
+
+      expect(
+        parseGreenhouseTarget(
+          new URL(
+            "https://boards.greenhouse.io/embed/job_board?for=stripe&gh_jid=998877",
+          ),
+        ),
+      ).toEqual({ boardToken: "stripe", jobId: "998877" });
+
+      expect(
+        parseGreenhouseTarget(new URL("https://boards.greenhouse.io/stripe")),
+      ).toBeNull();
+      expect(
+        parseGreenhouseTarget(
+          new URL("https://boards.greenhouse.io/embed/job_board?for=stripe"),
+        ),
+      ).toBeNull();
+    });
+
+    it("parses Lever posting targets and rejects company index URLs", () => {
+      expect(
+        parseLeverTarget(new URL("https://jobs.lever.co/acme/abc-123")),
+      ).toEqual({ company: "acme", postingId: "abc-123" });
+
+      expect(
+        parseLeverTarget(new URL("https://jobs.lever.co/acme")),
+      ).toBeNull();
+    });
+
+    it("parses Workable posting targets and rejects company index URLs", () => {
+      expect(
+        parseWorkableTarget(
+          new URL("https://apply.workable.com/acme/j/ABC123/"),
+        ),
+      ).toEqual({ company: "acme", shortcode: "ABC123" });
+
+      expect(
+        parseWorkableTarget(new URL("https://apply.workable.com/acme/")),
+      ).toBeNull();
     });
   });
 });

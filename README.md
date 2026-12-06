@@ -56,6 +56,7 @@
    BETTER_AUTH_SECRET=your_auth_secret
    BETTER_AUTH_URL=http://localhost:3000
    BRAVE_SEARCH_API_KEY=your_brave_search_api_key
+   # Optional: SCOUT_ENABLED_SOURCES=greenhouse (supports comma-separated list or "all")
    AGNES_API_KEY=your_agnes_api_key
    GEMINI_API_KEY=your_gemini_api_key
    # Optional: GEMINI_MODEL=gemini-3.1-flash-lite

@@ -4,7 +4,14 @@ import type {
   SupportedAgentJobSource,
 } from "@/lib/agent/types";
 import { htmlToPlainText } from "@/lib/html-to-text";
-import { inferJobSource } from "@/lib/job-source";
+import {
+  inferJobSource,
+  parseGreenhouseTarget,
+  parseLeverTarget,
+  parseWorkableTarget,
+} from "@/lib/job-source";
+
+export { parseGreenhouseTarget, parseLeverTarget, parseWorkableTarget };
 import type {
   AgentFieldOption,
   AgentFieldSection,
@@ -152,29 +159,6 @@ function extractGreenhouseOptions(
     }
   }
   return options.length > 0 ? options : undefined;
-}
-
-export function parseGreenhouseTarget(
-  url: URL,
-): { boardToken: string; jobId: string } | null {
-  const segments = url.pathname.split("/").filter(Boolean);
-  const jobsIdx = segments.findIndex((segment) => segment === "jobs");
-  if (jobsIdx > 0 && segments[jobsIdx + 1] && /^\d+$/.test(segments[jobsIdx + 1])) {
-    return {
-      boardToken: segments[jobsIdx - 1],
-      jobId: segments[jobsIdx + 1],
-    };
-  }
-
-  const ghJid = url.searchParams.get("gh_jid");
-  if (ghJid && /^\d+$/.test(ghJid) && segments[0]) {
-    return {
-      boardToken: segments[0],
-      jobId: ghJid,
-    };
-  }
-
-  return null;
 }
 
 export function normalizeGreenhouseQuestions(
@@ -379,17 +363,6 @@ async function inspectGreenhouseForm(url: URL): Promise<InspectedJobForm> {
   };
 }
 
-export function parseLeverTarget(
-  url: URL,
-): { company: string; postingId: string } | null {
-  const segments = url.pathname.split("/").filter(Boolean);
-  if (segments.length < 2) return null;
-  return {
-    company: segments[0],
-    postingId: segments[1],
-  };
-}
-
 function extractBalancedLiBlocks(html: string, startRegex: RegExp): string[] {
   const blocks: string[] = [];
   const tagRegex = /<\/?li\b[^>]*>/gi;
@@ -547,20 +520,6 @@ async function inspectLeverForm(url: URL): Promise<InspectedJobForm> {
     canAutoSubmit: true,
     fields: [...STANDARD_LEVER_FIELDS, ...customQuestions],
   };
-}
-
-export function parseWorkableTarget(
-  url: URL,
-): { company: string; shortcode: string } | null {
-  const segments = url.pathname.split("/").filter(Boolean);
-  const jIdx = segments.findIndex((segment) => segment === "j");
-  if (jIdx > 0 && segments[jIdx + 1]) {
-    return {
-      company: segments[jIdx - 1],
-      shortcode: segments[jIdx + 1],
-    };
-  }
-  return null;
 }
 
 const STANDARD_WORKABLE_FIELDS: InspectedFormField[] = [

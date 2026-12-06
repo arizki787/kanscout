@@ -1,10 +1,21 @@
 import { cacheLife } from "next/cache";
 import { htmlToPlainText } from "@/lib/html-to-text";
-import { inferJobSource, type JobSource } from "@/lib/job-source";
 import {
+  inferJobSource,
+  parseGreenhouseTarget,
+  parseLeverTarget,
+  parseWorkableTarget,
+  type JobSource,
+} from "@/lib/job-source";
+import {
+  getResultsPerSourceBatch,
   SCOUT_MAX_SEARCH_PAGES,
-  SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH,
 } from "@/lib/scout/pagination";
+
+export type ScoutJobSource = Exclude<
+  JobSource,
+  "linkedin" | "jobstreet" | "indeed" | "glints" | "dealls" | "other"
+>;
 
 export interface ScoutedJob {
   id: string;
@@ -12,7 +23,7 @@ export interface ScoutedJob {
   company: string;
   location: string;
   url: string;
-  source: Exclude<JobSource, "linkedin" | "jobstreet" | "indeed" | "glints" | "dealls" | "other">;
+  source: ScoutJobSource;
   snippet: string;
   description: string | null;
   postedAt: string | null;
@@ -24,22 +35,68 @@ export interface ScoutedJobsResult {
   hasMore: boolean;
 }
 
-const SEARCH_SOURCE_CONFIG = [
+interface SearchSourceConfig {
+  source: ScoutJobSource;
+  domains: readonly string[];
+  enabledByDefault: boolean;
+  isValidPostingUrl: (url: URL) => boolean;
+}
+
+const SEARCH_SOURCE_CONFIG: readonly SearchSourceConfig[] = [
   {
     source: "greenhouse",
     domains: ["boards.greenhouse.io", "job-boards.greenhouse.io"],
+    enabledByDefault: true,
+    isValidPostingUrl: (url) => parseGreenhouseTarget(url) !== null,
   },
-  { source: "lever", domains: ["jobs.lever.co"] },
-  { source: "workable", domains: ["apply.workable.com"] },
-  { source: "wellfound", domains: ["wellfound.com"] },
-] as const satisfies ReadonlyArray<{
-  source: ScoutedJob["source"];
-  domains: readonly string[];
-}>;
+  {
+    source: "lever",
+    domains: ["jobs.lever.co"],
+    enabledByDefault: false,
+    isValidPostingUrl: (url) => parseLeverTarget(url) !== null,
+  },
+  {
+    source: "workable",
+    domains: ["apply.workable.com"],
+    enabledByDefault: false,
+    isValidPostingUrl: (url) => parseWorkableTarget(url) !== null,
+  },
+  {
+    source: "wellfound",
+    domains: ["wellfound.com"],
+    enabledByDefault: false,
+    isValidPostingUrl: (url) =>
+      url.pathname.split("/").filter(Boolean).length >= 2,
+  },
+];
+
+const DEFAULT_ENABLED_SOURCES: ScoutJobSource[] = SEARCH_SOURCE_CONFIG.filter(
+  (entry) => entry.enabledByDefault,
+).map((entry) => entry.source);
+
+export function resolveEnabledScoutSources(
+  rawEnv = process.env.SCOUT_ENABLED_SOURCES,
+): ScoutJobSource[] {
+  const trimmed = rawEnv?.trim();
+  if (!trimmed) return [...DEFAULT_ENABLED_SOURCES];
+  if (trimmed.toLowerCase() === "all") {
+    return SEARCH_SOURCE_CONFIG.map((entry) => entry.source);
+  }
+
+  const requested = new Set(
+    trimmed
+      .split(",")
+      .map((item) => item.trim().toLowerCase())
+      .filter(Boolean),
+  );
+  const matched = SEARCH_SOURCE_CONFIG.filter((entry) =>
+    requested.has(entry.source),
+  ).map((entry) => entry.source);
+
+  return matched.length > 0 ? matched : [...DEFAULT_ENABLED_SOURCES];
+}
 
 const MAX_JOBS = 40;
-const MAX_JOBS_PER_PAGE =
-  SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH * SEARCH_SOURCE_CONFIG.length;
 const MAX_DESCRIPTION_LENGTH = 12_000;
 const MAX_HTML_BYTES = 1_000_000;
 
@@ -69,23 +126,33 @@ function normalizeJobTitle(title: string, company: string) {
   return cleaned.replace(suffix, "").trim() || cleaned;
 }
 
+function formatCompanySlug(slug: string) {
+  return slug
+    .replace(/[-_]+/g, " ")
+    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+}
+
 function companyFromResult(
   title: string,
   url: URL,
-  source: ScoutedJob["source"],
+  source: ScoutJobSource,
 ) {
   const titleMatch = cleanText(title).match(/^(.+?)\s+(?:at|@)\s+(.+)$/i);
   if (titleMatch?.[2]) return titleMatch[2].trim();
 
   if (source === "wellfound") return "Company listed in posting";
+  if (source === "greenhouse") {
+    const ghTarget = parseGreenhouseTarget(url);
+    if (ghTarget?.boardToken) {
+      return formatCompanySlug(ghTarget.boardToken);
+    }
+  }
   const slug = url.pathname
     .split("/")
     .filter(Boolean)
     .find((segment) => !["job", "jobs", "careers", "positions"].includes(segment.toLowerCase()));
   if (!slug) return "Company";
-  return slug
-    .replace(/[-_]+/g, " ")
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return formatCompanySlug(slug);
 }
 
 function parseBraveResponse(value: unknown) {
@@ -103,7 +170,7 @@ function parseBraveResponse(value: unknown) {
 
 export function normalizeBraveResult(
   value: unknown,
-  source: ScoutedJob["source"],
+  source: ScoutJobSource,
 ): ScoutedJob | null {
   if (!isRecord(value)) return null;
   const result = value as BraveWebResult;
@@ -122,11 +189,15 @@ export function normalizeBraveResult(
     return null;
   }
 
+  const sourceConfig = SEARCH_SOURCE_CONFIG.find(
+    (entry) => entry.source === source,
+  );
   if (
     url.protocol !== "https:" ||
     url.username ||
     url.password ||
-    inferJobSource(url.href) !== source
+    inferJobSource(url.href) !== source ||
+    !sourceConfig?.isValidPostingUrl(url)
   ) {
     return null;
   }
@@ -275,9 +346,10 @@ export async function fetchPostingDescription(url: string) {
 async function searchSource(
   query: string,
   location: string,
-  source: (typeof SEARCH_SOURCE_CONFIG)[number],
+  source: SearchSourceConfig,
   apiKey: string,
   page: number,
+  resultsPerSource: number,
 ) {
   const searchQuery = [
     source.domains.length === 1
@@ -290,10 +362,7 @@ async function searchSource(
     .join(" ");
   const endpoint = new URL("https://api.search.brave.com/res/v1/web/search");
   endpoint.searchParams.set("q", searchQuery);
-  endpoint.searchParams.set(
-    "count",
-    String(SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH),
-  );
+  endpoint.searchParams.set("count", String(resultsPerSource));
   endpoint.searchParams.set("offset", String(page));
   endpoint.searchParams.set("freshness", "pm");
 
@@ -319,10 +388,11 @@ async function searchSource(
   return { jobs, moreResultsAvailable };
 }
 
-export async function searchScoutedJobs(
+async function searchScoutedJobsCached(
   rawQuery: string,
   rawLocation: string,
-  page = 0,
+  page: number,
+  enabledSources: ScoutJobSource[],
 ): Promise<ScoutedJobsResult> {
   "use cache";
   cacheLife("minutes");
@@ -340,14 +410,32 @@ export async function searchScoutedJobs(
     throw new Error("BRAVE_SEARCH_API_KEY is not configured.");
   }
 
+  const configuredActiveSources = SEARCH_SOURCE_CONFIG.filter((entry) =>
+    enabledSources.includes(entry.source),
+  );
+  const activeSources =
+    configuredActiveSources.length > 0
+      ? configuredActiveSources
+      : SEARCH_SOURCE_CONFIG.filter((entry) => entry.enabledByDefault);
+
+  const resultsPerSource = getResultsPerSourceBatch(activeSources.length);
+  const maxJobsPerPage = resultsPerSource * activeSources.length;
+
   const query = rawQuery.trim().slice(0, 120);
   const location = rawLocation.trim().slice(0, 80);
   const responses = await Promise.all(
-    SEARCH_SOURCE_CONFIG.map(async (source) => {
+    activeSources.map(async (source) => {
       try {
         return {
           source,
-          result: await searchSource(query, location, source, apiKey, page),
+          result: await searchSource(
+            query,
+            location,
+            source,
+            apiKey,
+            page,
+            resultsPerSource,
+          ),
         };
       } catch (error) {
         console.error(
@@ -365,8 +453,8 @@ export async function searchScoutedJobs(
   const jobsBySource = responses.map((response) => response.result?.jobs ?? []);
   const candidates: ScoutedJob[] = [];
   const maxJobsThisPage = Math.min(
-    MAX_JOBS_PER_PAGE,
-    MAX_JOBS - page * MAX_JOBS_PER_PAGE,
+    maxJobsPerPage,
+    MAX_JOBS - page * maxJobsPerPage,
   );
   for (let index = 0; candidates.length < maxJobsThisPage; index += 1) {
     const round = jobsBySource
@@ -392,11 +480,20 @@ export async function searchScoutedJobs(
   const hasMore =
     page < SCOUT_MAX_SEARCH_PAGES - 1 &&
     jobs.length > 0 &&
-    page * MAX_JOBS_PER_PAGE + jobs.length < MAX_JOBS;
+    page * maxJobsPerPage + jobs.length < MAX_JOBS;
 
   return {
     jobs,
     unavailableSources,
     hasMore,
   };
+}
+
+export async function searchScoutedJobs(
+  rawQuery: string,
+  rawLocation: string,
+  page = 0,
+): Promise<ScoutedJobsResult> {
+  const enabledSources = resolveEnabledScoutSources();
+  return searchScoutedJobsCached(rawQuery, rawLocation, page, enabledSources);
 }

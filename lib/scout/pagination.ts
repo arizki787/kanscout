@@ -1,5 +1,18 @@
+export const SCOUT_TARGET_RESULTS_PER_PAGE = 12;
+export const SCOUT_MAX_BRAVE_RESULTS_PER_REQUEST = 20;
 export const SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH = 3;
 export const SCOUT_MAX_SEARCH_PAGES = 4;
+
+export function getResultsPerSourceBatch(activeSourceCount: number): number {
+  if (!Number.isInteger(activeSourceCount) || activeSourceCount <= 0) {
+    return SCOUT_TARGET_RESULTS_PER_PAGE;
+  }
+
+  return Math.min(
+    SCOUT_MAX_BRAVE_RESULTS_PER_REQUEST,
+    Math.ceil(SCOUT_TARGET_RESULTS_PER_PAGE / activeSourceCount),
+  );
+}
 
 export function formatJobPostedAt(
   postedAt: string | null,

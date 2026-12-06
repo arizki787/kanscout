@@ -116,3 +116,62 @@ export function inferJobSource(jobUrl?: string | null): JobSource {
 
   return "other";
 }
+
+export function parseGreenhouseTarget(
+  url: URL,
+): { boardToken: string; jobId: string } | null {
+  const segments = url.pathname.split("/").filter(Boolean);
+  const jobsIdx = segments.findIndex((segment) => segment === "jobs");
+  if (
+    jobsIdx > 0 &&
+    segments[jobsIdx - 1] !== "embed" &&
+    segments[jobsIdx + 1] &&
+    /^\d+$/.test(segments[jobsIdx + 1])
+  ) {
+    return {
+      boardToken: segments[jobsIdx - 1],
+      jobId: segments[jobsIdx + 1],
+    };
+  }
+
+  const ghJid = url.searchParams.get("gh_jid");
+  if (ghJid && /^\d+$/.test(ghJid)) {
+    const boardToken =
+      segments[0] === "embed"
+        ? url.searchParams.get("for")?.trim()
+        : segments[0];
+    if (boardToken) {
+      return {
+        boardToken,
+        jobId: ghJid,
+      };
+    }
+  }
+
+  return null;
+}
+
+export function parseLeverTarget(
+  url: URL,
+): { company: string; postingId: string } | null {
+  const segments = url.pathname.split("/").filter(Boolean);
+  if (segments.length < 2) return null;
+  return {
+    company: segments[0],
+    postingId: segments[1],
+  };
+}
+
+export function parseWorkableTarget(
+  url: URL,
+): { company: string; shortcode: string } | null {
+  const segments = url.pathname.split("/").filter(Boolean);
+  const jIdx = segments.findIndex((segment) => segment === "j");
+  if (jIdx > 0 && segments[jIdx + 1]) {
+    return {
+      company: segments[jIdx - 1],
+      shortcode: segments[jIdx + 1],
+    };
+  }
+  return null;
+}

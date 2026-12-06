@@ -3,15 +3,19 @@ import {
   extractPostingDescription,
   fetchPostingDescription,
   normalizeBraveResult,
+  resolveEnabledScoutSources,
   searchScoutedJobs,
 } from "@/lib/scout/jobs";
 import {
   formatJobPostedAt,
+  getResultsPerSourceBatch,
   SCOUT_MAX_SEARCH_PAGES,
   SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH,
+  SCOUT_TARGET_RESULTS_PER_PAGE,
 } from "@/lib/scout/pagination";
 
 const originalBraveApiKey = process.env.BRAVE_SEARCH_API_KEY;
+const originalScoutEnabledSources = process.env.SCOUT_ENABLED_SOURCES;
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -20,12 +24,42 @@ afterEach(() => {
   } else {
     process.env.BRAVE_SEARCH_API_KEY = originalBraveApiKey;
   }
+  if (originalScoutEnabledSources === undefined) {
+    delete process.env.SCOUT_ENABLED_SOURCES;
+  } else {
+    process.env.SCOUT_ENABLED_SOURCES = originalScoutEnabledSources;
+  }
 });
 
 describe("job search pagination", () => {
-  it("limits pagination to a bounded number of provider batches", () => {
+  it("limits pagination to a bounded number of provider batches and scales per-source batch size", () => {
     expect(SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH).toBe(3);
+    expect(SCOUT_TARGET_RESULTS_PER_PAGE).toBe(12);
     expect(SCOUT_MAX_SEARCH_PAGES).toBe(4);
+    expect(getResultsPerSourceBatch(1)).toBe(12);
+    expect(getResultsPerSourceBatch(2)).toBe(6);
+    expect(getResultsPerSourceBatch(3)).toBe(4);
+    expect(getResultsPerSourceBatch(4)).toBe(3);
+  });
+});
+
+describe("resolveEnabledScoutSources", () => {
+  it("defaults to greenhouse-only and supports toggling via env string", () => {
+    expect(resolveEnabledScoutSources(undefined)).toEqual(["greenhouse"]);
+    expect(resolveEnabledScoutSources("")).toEqual(["greenhouse"]);
+    expect(resolveEnabledScoutSources("all")).toEqual([
+      "greenhouse",
+      "lever",
+      "workable",
+      "wellfound",
+    ]);
+    expect(resolveEnabledScoutSources("workable, greenhouse")).toEqual([
+      "greenhouse",
+      "workable",
+    ]);
+    expect(resolveEnabledScoutSources("unknown-source")).toEqual([
+      "greenhouse",
+    ]);
   });
 });
 
@@ -69,9 +103,23 @@ describe("scouted job normalization", () => {
       snippet: "Build reliable services & collaborate with the team.",
       postedAt: "2026-10-30T00:00:00Z",
     });
+
+    const embedJob = normalizeBraveResult(
+      {
+        title: "Staff Engineer",
+        url: "https://boards.greenhouse.io/embed/job_board?for=stripe&gh_jid=998877",
+        description: "Lead platform architecture.",
+      },
+      "greenhouse",
+    );
+    expect(embedJob).toMatchObject({
+      title: "Staff Engineer",
+      company: "Stripe",
+      source: "greenhouse",
+    });
   });
 
-  it("rejects insecure, unrelated, or mismatched provider URLs", () => {
+  it("rejects insecure, unrelated, index-only, or mismatched provider URLs", () => {
     expect(
       normalizeBraveResult(
         {
@@ -90,6 +138,46 @@ describe("scouted job normalization", () => {
           description: "Job description",
         },
         "greenhouse",
+      ),
+    ).toBeNull();
+    expect(
+      normalizeBraveResult(
+        {
+          title: "Acme Jobs",
+          url: "https://boards.greenhouse.io/acme",
+          description: "Open positions at Acme",
+        },
+        "greenhouse",
+      ),
+    ).toBeNull();
+    expect(
+      normalizeBraveResult(
+        {
+          title: "Acme Embed Board",
+          url: "https://boards.greenhouse.io/embed/job_board?for=acme",
+          description: "Open positions at Acme",
+        },
+        "greenhouse",
+      ),
+    ).toBeNull();
+    expect(
+      normalizeBraveResult(
+        {
+          title: "Acme Lever Board",
+          url: "https://jobs.lever.co/acme",
+          description: "Open positions at Acme",
+        },
+        "lever",
+      ),
+    ).toBeNull();
+    expect(
+      normalizeBraveResult(
+        {
+          title: "Acme Workable Board",
+          url: "https://apply.workable.com/acme/",
+          description: "Open positions at Acme",
+        },
+        "workable",
       ),
     ).toBeNull();
   });
@@ -149,8 +237,56 @@ describe("job posting description extraction", () => {
 });
 
 describe("searchScoutedJobs", () => {
-  it("searches all requested platforms and attaches posting descriptions", async () => {
+  it("queries only Greenhouse by default with a full-page batch count", async () => {
     process.env.BRAVE_SEARCH_API_KEY = "test-key";
+    delete process.env.SCOUT_ENABLED_SOURCES;
+
+    const mockFetch = vi.fn(
+      async (_input: string | URL | Request, _init?: RequestInit) =>
+        Response.json({
+          query: { more_results_available: false },
+          web: {
+            results: [
+              {
+                title: "Senior React Engineer at Acme",
+                url: "https://boards.greenhouse.io/acme/jobs/101",
+                description: "Build frontend systems.",
+                page_age: "2026-10-30T00:00:00Z",
+              },
+              {
+                title: "Acme Career Index",
+                url: "https://boards.greenhouse.io/acme",
+                description: "Company board page that should be filtered out.",
+              },
+            ],
+          },
+        }),
+    );
+    vi.stubGlobal("fetch", mockFetch);
+
+    const result = await searchScoutedJobs("React engineer", "Remote");
+
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+    const braveUrl = new URL(
+      mockFetch.mock.calls[0][0] instanceof Request
+        ? mockFetch.mock.calls[0][0].url
+        : mockFetch.mock.calls[0][0].toString(),
+    );
+    expect(braveUrl.searchParams.get("q")).toContain("boards.greenhouse.io");
+    expect(braveUrl.searchParams.get("count")).toBe(
+      String(SCOUT_TARGET_RESULTS_PER_PAGE),
+    );
+    expect(result.jobs).toHaveLength(1);
+    expect(result.jobs[0]).toMatchObject({
+      source: "greenhouse",
+      url: "https://boards.greenhouse.io/acme/jobs/101",
+    });
+    expect(result.hasMore).toBe(true);
+  });
+
+  it("searches all requested platforms when SCOUT_ENABLED_SOURCES=all", async () => {
+    process.env.BRAVE_SEARCH_API_KEY = "test-key";
+    process.env.SCOUT_ENABLED_SOURCES = "all";
     const postingUrls = {
       greenhouse: "https://boards.greenhouse.io/acme/jobs/1",
       lever: "https://jobs.lever.co/acme/2",
@@ -224,8 +360,9 @@ describe("searchScoutedJobs", () => {
     expect(braveUrl.searchParams.get("freshness")).toBe("pm");
   });
 
-  it("requests and returns the next balanced batch of provider results", async () => {
+  it("requests and returns the next balanced batch of provider results when all sources are enabled", async () => {
     process.env.BRAVE_SEARCH_API_KEY = "test-key";
+    process.env.SCOUT_ENABLED_SOURCES = "all";
     const sourceDetails = [
       ["greenhouse", "boards.greenhouse.io", "acme/jobs"],
       ["lever", "jobs.lever.co", "acme"],
@@ -240,6 +377,7 @@ describe("searchScoutedJobs", () => {
         );
         if (!source) return Response.json({ web: { results: [] } });
         const [sourceName, domain, path] = source;
+        const offset = Number(url.searchParams.get("offset") ?? "0");
         const sourceResults = Array.from(
           { length: SCOUT_SEARCH_RESULTS_PER_SOURCE_BATCH },
           (_, index) =>
@@ -247,7 +385,7 @@ describe("searchScoutedJobs", () => {
               ? { title: null, url: null, description: null }
               : {
                   title: `Engineer ${index} at ${sourceName}`,
-                  url: `https://${domain}/${path}/${url.searchParams.get("offset")}-${index}`,
+                  url: `https://${domain}/${path}/${offset * 100 + index}`,
                   description: "Search result summary",
                 },
         );
@@ -286,6 +424,7 @@ describe("searchScoutedJobs", () => {
 
   it("keeps paging when Brave reports no more results but a page has jobs", async () => {
     process.env.BRAVE_SEARCH_API_KEY = "test-key";
+    delete process.env.SCOUT_ENABLED_SOURCES;
     const mockFetch = vi.fn(async (input: string | URL | Request) => {
       const url = new URL(input instanceof Request ? input.url : input.toString());
       const offset = Number(url.searchParams.get("offset"));
