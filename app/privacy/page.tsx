@@ -1,10 +1,14 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, Shield } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-export const metadata = {
-  title: "Privacy Policy - Kanscout",
+export const metadata: Metadata = {
+  title: "Privacy Policy",
   description: "Learn how Kanscout collects, uses, and protects your personal data and job application information.",
+  alternates: {
+    canonical: "/privacy",
+  },
 };
 
 export default function PrivacyPolicyPage() {

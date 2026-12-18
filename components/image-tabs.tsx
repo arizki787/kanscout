@@ -47,7 +47,7 @@ export default function ImageTabs() {
                         {activeTab === 'organize' && (
                             <Image
                                 src="/hero-images/hero1.jpg"
-                                alt="Organize Applications"
+                                alt="Kanscout visual Kanban board to organize job applications"
                                 width={2592}
                                 height={1557}
                                 sizes="(max-width: 1024px) 100vw, 1024px"
@@ -58,7 +58,7 @@ export default function ImageTabs() {
                         {activeTab === 'analytics' && (
                             <Image
                                 src="/hero-images/hero2.png"
-                                alt="Check Analytics"
+                                alt="Kanscout job search analytics and application pipeline charts"
                                 width={1024}
                                 height={599}
                                 sizes="(max-width: 1024px) 100vw, 1024px"
@@ -68,7 +68,7 @@ export default function ImageTabs() {
                         {activeTab === 'boards' && (
                             <Image
                                 src="/hero-images/hero3.jpg"
-                                alt="Manage Boards"
+                                alt="Kanscout customizable Kanban boards for tracking job stages"
                                 width={2712}
                                 height={1511}
                                 sizes="(max-width: 1024px) 100vw, 1024px"

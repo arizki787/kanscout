@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import getBoard from "@/lib/data/board";
 import { getSession } from "@/lib/auth/auth";
 import { Board as BoardType } from "@/lib/models/models.types";
@@ -13,6 +14,14 @@ import {
   isJobSource,
   type JobSource,
 } from "@/lib/job-source";
+
+export const metadata: Metadata = {
+  title: "Analytics",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 function getSourceStatistics(board: BoardType | null): Record<JobSource, number> {
   const sourceCount = Object.fromEntries(
