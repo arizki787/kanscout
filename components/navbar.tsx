@@ -17,7 +17,7 @@ export default function Navbar() {
 
                 <Link href='/' className="flex items-center gap-2">
                     <Briefcase className="text-primary text-xl font-semibold"/>
-                    <p className="hidden lg:block text-primary text-xl font-semibold">KANSCOUT</p>
+                    <span className="text-primary text-lg sm:text-xl font-semibold">KANSCOUT</span>
                 </Link>
                 <div className="flex flex-wrap items-center gap-4 md:flex-nowrap">
                     {session?.user ? (

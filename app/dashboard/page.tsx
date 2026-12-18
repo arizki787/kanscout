@@ -1,8 +1,17 @@
+import type { Metadata } from "next";
 import { getSession } from "@/lib/auth/auth";
 import getBoard from "@/lib/data/board";
 import KanbanBoard from "@/components/kanban-board";
 import { Suspense } from "react";
 import Search from "@/components/search";
+
+export const metadata: Metadata = {
+  title: "Dashboard",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 
 interface DashboardProps {

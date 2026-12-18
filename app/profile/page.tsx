@@ -8,8 +8,12 @@ import NotFound from "../not-found";
 
 
 export const metadata: Metadata = {
-  title: "Profile - Kanscout",
+  title: "Profile",
   description: "Manage your career profile and upload your resume.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
 async function UserProfile() {

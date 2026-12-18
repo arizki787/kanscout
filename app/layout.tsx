@@ -20,6 +20,8 @@ export const metadata: Metadata = {
   authors: [{ name: "Kanscout" }],
   creator: "Kanscout",
   publisher: "Kanscout",
+  applicationName: siteConfig.name,
+  category: "productivity",
   robots: {
     index: true,
     follow: true,
@@ -31,9 +33,6 @@ export const metadata: Metadata = {
       "max-snippet": -1,
     },
   },
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     locale: "en_US",
@@ -41,15 +40,64 @@ export const metadata: Metadata = {
     siteName: siteConfig.name,
     title: siteConfig.title,
     description: siteConfig.description,
+    images: [
+      {
+        url: "/hero-images/hero1.jpg",
+        width: 2592,
+        height: 1557,
+        alt: "Kanscout visual Kanban board for job search and application tracking",
+      },
+    ],
   },
   twitter: {
     card: "summary_large_image",
     title: siteConfig.title,
     description: siteConfig.description,
+    images: ["/hero-images/hero1.jpg"],
   },
   verification: {
     google: "V9cKyVoFXoqClsmcqE-YcEioVvxV1IEGtijllK1sOyg",
   },
+};
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      url: siteUrl,
+      name: "Kanscout",
+      alternateName: ["Kanscout App", "Kanscout Job Tracker"],
+      description: siteConfig.description,
+      inLanguage: "en-US",
+    },
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: "Kanscout",
+      url: siteUrl,
+      logo: `${siteUrl}/favicon.ico`,
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": `${siteUrl}/#app`,
+      name: "Kanscout",
+      url: siteUrl,
+      applicationCategory: "BusinessApplication",
+      operatingSystem: "Web",
+      description: siteConfig.description,
+      image: `${siteUrl}/hero-images/hero1.jpg`,
+      offers: {
+        "@type": "Offer",
+        price: "0",
+        priceCurrency: "USD",
+      },
+      publisher: {
+        "@id": `${siteUrl}/#organization`,
+      },
+    },
+  ],
 };
 
 export default function RootLayout({
@@ -62,14 +110,17 @@ export default function RootLayout({
       lang="en"
       className={`${GeistSans.variable} ${GeistMono.variable} h-full antialiased`}
     >
-      <head>
-        <meta name="viewport" content="width=device-width, initial-scale=1" />
-
+      <body className="min-h-full flex flex-col">
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c"),
+          }}
+        />
         <Script
           src="https://www.googletagmanager.com/gtag/js?id=G-JXE1NKJV88"
           strategy="afterInteractive"
         />
-
         <Script id="google-analytics" strategy="afterInteractive">
           {`
             window.dataLayer = window.dataLayer || [];
@@ -79,8 +130,6 @@ export default function RootLayout({
             gtag('config', 'G-JXE1NKJV88');
           `}
         </Script>
-      </head>
-      <body className="min-h-full flex flex-col">
         <Navbar />
         <div className="flex-1">{children}</div>
         <Footer />

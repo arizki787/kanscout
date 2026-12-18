@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import CircularProgressBar from "@/components/profile/profile-completeness";
@@ -12,6 +13,14 @@ import { JobApplication, Profile } from "@/lib/models";
 import type { JobApplication as JobApplicationDto } from "@/lib/models/models.types";
 import { CheckCircle2, Circle } from "lucide-react";
 import { Suspense } from "react";
+
+export const metadata: Metadata = {
+  title: "Scout",
+  robots: {
+    index: false,
+    follow: false,
+  },
+};
 
 async function AgentPageContent() {
   const session = await getSession();
@@ -75,7 +84,7 @@ async function AgentPageContent() {
 
   return (
     <main className="min-h-[calc(100dvh-4rem)] bg-background lg:h-[calc(100dvh-4rem)] lg:min-h-0 lg:overflow-hidden">
-      <div className="mx-auto flex min-h-full max-w-7xl flex-col space-y-6 px-4 py-8 sm:px-6 lg:h-full lg:min-h-0 lg:px-8">
+      <div className="mx-auto flex min-h-full w-full min-w-0 max-w-7xl flex-col space-y-6 px-4 py-8 sm:px-6 lg:h-full lg:min-h-0 lg:px-8">
         <header className="shrink-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-3xl font-semibold tracking-tight">
@@ -106,9 +115,9 @@ async function AgentPageContent() {
               ?.fileSize ?? null
           }
         >
-          <div className="grid gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[270px_minmax(0,1fr)]">
-            <aside className="space-y-4 lg:min-h-0 lg:overflow-y-auto">
-              <section className="rounded-xl border bg-card p-5 shadow-sm">
+          <div className="grid grid-cols-1 gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[270px_minmax(0,1fr)]">
+            <aside className="min-w-0 space-y-4 lg:min-h-0 lg:overflow-y-auto">
+              <section className="min-w-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5">
                 <div className="mb-4 flex items-center justify-between">
                   <h2 className="text-sm font-semibold">Profile completeness</h2>
 

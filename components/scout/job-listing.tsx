@@ -423,10 +423,10 @@ export default function JobListing({
       <form
         ref={formRef}
         onSubmit={handleSearch}
-        className="shrink-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
+        className="min-w-0 shrink-0 rounded-xl border bg-card p-4 shadow-sm sm:p-5"
       >
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] md:items-end">
-          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)_auto] md:items-end">
+          <label className="min-w-0 space-y-1.5 text-xs font-medium text-muted-foreground">
             Job title, tech stack, or company
             <input
               value={searchText}
@@ -436,7 +436,7 @@ export default function JobListing({
               className="h-10 w-full rounded-lg border bg-background px-3 text-sm font-normal text-foreground outline-none transition focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/20"
             />
           </label>
-          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
+          <label className="min-w-0 space-y-1.5 text-xs font-medium text-muted-foreground">
             Location
             <input
               value={location}
@@ -446,7 +446,7 @@ export default function JobListing({
               className="h-10 w-full rounded-lg border bg-background px-3 text-sm font-normal text-foreground outline-none transition focus-visible:border-primary focus-visible:ring-3 focus-visible:ring-primary/20"
             />
           </label>
-          <Button type="submit" disabled={searching} className="h-10">
+          <Button type="submit" disabled={searching} className="h-10 w-full md:w-auto">
             {searching ? (
               <LoaderCircle className="animate-spin" />
             ) : (
@@ -480,7 +480,7 @@ export default function JobListing({
               {label}
             </button>
           ))}
-          <label className="ml-auto flex items-center gap-2 text-xs text-muted-foreground">
+          <label className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground sm:ml-auto sm:w-auto sm:justify-start">
             Minimum match
             <select
               value={minimumScore}
@@ -569,7 +569,7 @@ export default function JobListing({
 
       <div
         ref={listRef}
-        className="max-h-[70dvh] overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:overscroll-contain lg:pr-1"
+        className="max-h-[70dvh] overflow-x-hidden overflow-y-auto lg:max-h-none lg:min-h-0 lg:flex-1 lg:overscroll-contain lg:pr-1"
         role="region"
         aria-label="Job search results"
         tabIndex={0}
@@ -621,51 +621,53 @@ export default function JobListing({
                 className="group rounded-lg px-2 py-2.5 transition-colors hover:bg-muted/50 sm:px-3"
               >
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary">
-                    {job.company.trim().charAt(0).toUpperCase() || "?"}
-                  </div>
+                  <div className="flex min-w-0 flex-1 basis-[min(100%,18rem)] items-start gap-3 sm:items-center">
+                    <div className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-sm font-semibold text-primary">
+                      {job.company.trim().charAt(0).toUpperCase() || "?"}
+                    </div>
 
-                  <div className="min-w-0 flex-1 basis-[min(100%,18rem)]">
-                    <h3 className="text-[15px] font-semibold leading-snug">
-                      <a
-                        href={job.url}
-                        target="_blank"
-                        rel="noreferrer"
-                        title={job.title}
-                        className="inline-flex max-w-full items-center gap-1 text-foreground underline-offset-2 hover:text-primary hover:underline"
-                      >
-                        <span className="line-clamp-2 sm:line-clamp-1">
-                          {job.title}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[15px] font-semibold leading-snug">
+                        <a
+                          href={job.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          title={job.title}
+                          className="inline-flex max-w-full items-center gap-1 text-foreground underline-offset-2 hover:text-primary hover:underline"
+                        >
+                          <span className="line-clamp-2 break-words sm:line-clamp-1">
+                            {job.title}
+                          </span>
+                          <ExternalLink className="size-3 shrink-0 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100" />
+                        </a>
+                      </h3>
+                      <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+                        <span className="break-words font-medium text-foreground/75">
+                          {job.company}
                         </span>
-                        <ExternalLink className="size-3 shrink-0 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100" />
-                      </a>
-                    </h3>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                      <span className="font-medium text-foreground/75">
-                        {job.company}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <MapPin className="size-3" />
-                        {job.location}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span>{JOB_SOURCE_LABELS[job.source]}</span>
-                      {job.postedAt && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <time
-                            dateTime={job.postedAt}
-                            suppressHydrationWarning
-                          >
-                            {formatJobPostedAt(job.postedAt)}
-                          </time>
-                        </>
-                      )}
+                        <span aria-hidden="true">·</span>
+                        <span className="inline-flex min-w-0 items-center gap-1 break-words">
+                          <MapPin className="size-3 shrink-0" />
+                          {job.location}
+                        </span>
+                        <span aria-hidden="true">·</span>
+                        <span>{JOB_SOURCE_LABELS[job.source]}</span>
+                        {job.postedAt && (
+                          <>
+                            <span aria-hidden="true">·</span>
+                            <time
+                              dateTime={job.postedAt}
+                              suppressHydrationWarning
+                            >
+                              {formatJobPostedAt(job.postedAt)}
+                            </time>
+                          </>
+                        )}
+                      </div>
                     </div>
                   </div>
 
-                  <div className="ml-auto flex shrink-0 items-center gap-1">
+                  <div className="flex w-full flex-wrap items-center justify-end gap-1 sm:ml-auto sm:w-auto sm:shrink-0">
                     {agentRun?.agent && agentStatusMeta && (
                       <button
                         type="button"
