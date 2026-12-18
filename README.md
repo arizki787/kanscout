@@ -6,9 +6,9 @@
 
 ## 📸 App Preview
 
-| Organize Applications | Get Hired | Manage Boards |
+| Organize Applications | Check Analytics | Manage Boards |
 | :---: | :---: | :---: |
-| ![Organize Applications](./public/hero-images/hero1.jpg) | ![Get Hired](./public/hero-images/hero2.jpg) | ![Manage Boards](./public/hero-images/hero3.jpg) |
+| ![Organize Applications](./public/hero-images/hero1.jpg) | ![Check Analytics](./public/hero-images/hero2.jpg) | ![Manage Boards](./public/hero-images/hero3.jpg) |
 
 ---
 

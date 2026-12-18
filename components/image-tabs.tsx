@@ -57,10 +57,10 @@ export default function ImageTabs() {
                         )}
                         {activeTab === 'analytics' && (
                             <Image
-                                src="/hero-images/hero2.png"
+                                src="/hero-images/hero2.jpg"
                                 alt="Kanscout job search analytics and application pipeline charts"
-                                width={1024}
-                                height={599}
+                                width={2616}
+                                height={1570}
                                 sizes="(max-width: 1024px) 100vw, 1024px"
                                 className="block h-auto w-full"
                             />
