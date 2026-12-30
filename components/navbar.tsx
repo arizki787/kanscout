@@ -105,7 +105,7 @@ export default function Navbar() {
                         size="icon"
                         aria-label={mobileMenuOpen ? "Close navigation menu" : "Open navigation menu"}
                         aria-expanded={mobileMenuOpen}
-                        aria-controls="mobile-nav-menu"
+                        aria-controls={mobileMenuOpen ? "mobile-nav-menu" : undefined}
                         onClick={() => setMobileMenuOpen((prev) => !prev)}
                     >
                         {mobileMenuOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
