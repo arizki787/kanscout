@@ -144,12 +144,15 @@ export default function JobApplicationCard({
 
               {job.jobUrl && (
                 <a
-                  target="_blank"
                   href={job.jobUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  title="Open job listing"
+                  aria-label="Open job listing"
                   onClick={(e) => e.stopPropagation()}
-                  className="inline-flex items-center gap-1 text-xs text-primary hover:underline mt-1"
+                  className="inline-flex items-center justify-center rounded-md p-1.5 -ml-1.5 mt-1 text-primary/80 transition-colors hover:bg-primary/10 hover:text-primary"
                 >
-                  <ExternalLink className="h-3 w-3" />
+                  <ExternalLink className="h-3.5 w-3.5" />
                 </a>
               )}
             </div>

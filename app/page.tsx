@@ -51,12 +51,12 @@ export default function Home() {
     <div className="flex min-h-screen flex-col bg-white">
       <main className="flex-1">
         {/* titles section */}
-        <section className="container mx-auto px-4 py-20 sm:py-32">
+        <section className="container mx-auto px-4 py-14 sm:py-24 lg:py-32">
           <div className="mx-auto max-w-4xl text-center">
-            <h1 className="text-black mb-6 text-4xl sm:text-5xl font-bold">
+            <h1 className="text-black mb-6 text-3xl sm:text-5xl font-bold">
               Scout jobs and track applications with <span className="text-primary">Kanscout</span>
             </h1>
-            <p className="text-muted-foreground mb-10 text-xl max-w-2xl mx-auto">
+            <p className="text-muted-foreground mb-10 text-base sm:text-xl max-w-2xl mx-auto">
               An intuitive visual Kanban board designed for looking for jobs, organizing your job search, and tracking every application from discovery to offer.
             </p>
             <div className="flex flex-col items-center gap-4">
@@ -72,9 +72,9 @@ export default function Home() {
         {/* hero images */}
         <ImageTabs/>
         {/* features section */}
-        <section className="border-t border-gray-200 bg-white py-24">
+        <section className="border-t border-gray-200 bg-white py-16 sm:py-24">
           <div className="container mx-auto px-4">
-            <div className="grid gap-12 md:grid-cols-3">
+            <div className="grid gap-8 md:gap-12 md:grid-cols-3">
               <div className="flex flex-col">
                 <div className="mb-4 inline-flex h-12 w-12 items-center justify-center rounded-lg bg-primary/10">
                   <Briefcase className="h-6 w-6 text-primary" />
@@ -112,10 +112,10 @@ export default function Home() {
           </div>
         </section>
         {/* faq section */}
-        <section className="border-t border-gray-200 bg-white py-20">
+        <section className="border-t border-gray-200 bg-white py-14 sm:py-20">
           <div className="container mx-auto px-4">
             <div className="mx-auto max-w-3xl">
-              <h2 className="mb-10 text-center text-3xl font-bold text-black">
+              <h2 className="mb-10 text-center text-2xl sm:text-3xl font-bold text-black">
                 Frequently Asked Questions
               </h2>
               <div className="space-y-6">
